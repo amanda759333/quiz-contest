@@ -209,7 +209,7 @@
 | `result` | 대회 화면(S4)과 응시 화면(S5) 둘 다에 둔다. 제출·지각·막힘·실패가 모두 이 표지로 나온다. | 공고에 위치 규정이 없다(2.6.6항). 사용자 결정(2026-12-03). 「지각」은 2.2절 5번, 「막힘」은 2.4절, 「실패」는 2.6.4항 `ai-draft` |
 | 「막힘」 표시 | 별도 화면으로 옮기지 않고, 그 동작을 시도한 화면의 `result`에 보인다. | 2.4절 「앱은 규칙에서」 불릿. 사용자 결정(2026-12-03) |
 | 응시 화면의 「화면을 벗어난 횟수」 | 글만 보여 주고 채점용 표지는 붙이지 않는다. | 2.2절 8번. 2.6절 「아래 이름을」 불릿(목록에 없는 요소). 사용자 결정(2026-12-03) |
-| `build-sha`, `submitter` | 모든 화면 아래(공통 레이아웃의 바닥글) | 2.6.9항. `submitter` 값은 환경 변수 `NEXT_PUBLIC_SUBMITTER`로 받는다. 학번 끝 4자리는 `1917`. 이름은 아직 확인받지 못했다. |
+| `build-sha`, `submitter` | 모든 화면 아래(공통 레이아웃의 바닥글) | 2.6.9항. `submitter` 값은 환경 변수 `NEXT_PUBLIC_SUBMITTER`로 받는다. 값은 「1917 권정원」(사용자 확인, 2026-12-03). |
 
 ## 3. DB 구조
 
@@ -440,7 +440,7 @@ erDiagram
 
 ## 4. 남은 일과 확인할 것
 
-- `submitter`에 넣을 이름을 확인받아야 한다. 학번 끝 4자리는 `1917`이다(2.6.9항).
+- `submitter` 값은 「1917 권정원」으로 확인받았다(2.6.9항). 배포 때 Vercel 환경 변수 `NEXT_PUBLIC_SUBMITTER`에 넣는다.
 - 위 결정마다 「막혔는지」는 publishable 키로 REST·RPC에 직접 보낸 요청과 그 응답으로 확인한다. 시험 항목은 `docs/TEST-PLAN.md`에 적는다.
 - `db/schema.sql`은 마이그레이션을 적용한 뒤 Supabase MCP로 내보내 만든다(2.7.2항).
 - 2.7.3항 목록에 더한 테이블과 열(`qz_contest_sources`, `qz_attempt_items`, `criterion`, `evidence`, `evidence_source`, `origin`, `is_late`, `leave_count`, `created_at`, `updated_at`)을 `README.md`에 적는다(2.7.2항, 4.2절 2번).
