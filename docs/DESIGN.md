@@ -112,7 +112,7 @@
   - 모든 판정은 DB의 `now()`(트랜잭션 시작 시각, `timestamptz`)로 한다.
   - `started_at`과 `submitted_at`은 함수가 `now()`로 채운다. 브라우저가 보낸 시각을 받는 매개변수는 없다(2.2절 5번 「시간은 서버 시각을 기준으로 함」).
 - **지각 판정**
-  - 제출 함수 `qz_submit_attempt`는 제한 시간이 지났다는 까닭으로 제출을 거부하지 않는다. 미제출인 자기 응시면 언제든 받는다(2.2절 5번).
+  - 제출 함수 `qz_submit_attempt`는 제한 시간이 지났다는 까닭으로 제출을 거부하지 않는다. 미제출인 자기 응시면 언제든 받는다(2.2절 5번). 이미 제출한 응시면 「막힘: 이미 냈음」 예외를 낸다(2.2절 4번, 결정 9).
   - 흐름: ① 답을 저장한다 → ② 서버가 `submitted_at = now()`를 넣는다 → ③ `is_late = (submitted_at - started_at) > interval '5 minutes'`로 정한다 → ④ 점수를 정한다. 브라우저는 시각도, 지각 여부도 보내지 않는다.
   - 지각이면 `score = 0`, 아니면 맞힌 문항 수다(2.2절 5번·6번).
   - 지각이어도 제출은 접수한다. 화면은 「지각: …」을, 아니면 「제출: …」을 `result`에 보인다(2.2절 5번, 2.6.6항).
@@ -219,7 +219,12 @@
   - 응시 화면은 언제 열어도 미제출 응시면 문항과 선택지, `submit-answers`를 그대로 보인다. 5분이 지났는지 화면이 판단해 무엇을 숨기는 코드는 두지 않는다.
   - `qz_attempt_questions`는 자기 응시인지만 검사하고 시각을 검사하지 않는다. 그래서 제한 시간이 지난 뒤 다시 들어와도 같은 문항과 같은 순서가 나온다(결정 3).
   - 제출하면 서버가 제출 시각으로 지각 여부를 정한다(결정 5 「지각 판정」). 지각이면 `result`에 「지각: …」, 아니면 「제출: …」을 보인다(2.2절 5번, 2.6.6항).
-  - 이미 제출한 응시로 응시 화면에 들어오면 문항 대신 제출했다는 안내를 보인다. 제출한 답안은 고칠 수 없기 때문이다(2.2절 4번).
+- **제출한 응시로 들어올 때**
+  - 제출한 응시로 응시 화면에 들어와도 `attempt-question`과 `answer-choice`를 그대로 보인다. 응시 화면에 그 응시의 문항 전체를 1개 화면에 보여 준다는 규정에 제출 여부의 예외가 없기 때문이다(2.6.6항).
+  - 이때 `result`에 「막힘: 이미 냈음」을 보인다(2.4절, 2.6.6항 `result` 예).
+  - 응시 화면은 들어올 때 `qz_start_attempt`를 부르지 않고, 자기 응시를 읽은 뒤 `qz_attempt_questions(attempt_id)`로 문항을 가져온다. `qz_start_attempt`는 제출한 응시에 예외를 내므로(결정 4) 그 함수를 거치면 문항을 가져올 수 없다.
+  - 재제출 요청은 서버에서 막는다. `qz_submit_attempt`는 `submitted_at is not null`이면 「막힘: 이미 냈음」 예외를 내고 아무것도 바꾸지 않는다. 답안 행 변경은 트리거 `qz_lock_submitted`도 막는다(2.2절 4번 「제출한 답안은 고칠 수 없음」, 2.4절).
+- **제출 전인 응시**: 위 「제한 시간 뒤」와 결정 4대로 이어 풀게 둔다.
 
 ### 결정 10. 첫 화면의 대회 목록
 
@@ -413,7 +418,7 @@ revoke all on all tables in schema public from anon, authenticated;
 | `qz_start_attempt(contest_id)` | authenticated | 결정 4. 미제출 응시가 있으면 시각 검사 없이 돌려줌 | 2.2절 3번·4번·5번 |
 | `qz_attempt_questions(attempt_id)` | authenticated | 자기 응시의 섞은 문항(정답 없음). 시각 검사 없음(결정 9) | 결정 2·3, 2.2절 5번 |
 | `qz_save_response(attempt_id, question_id, choice)` | authenticated | 자기 응시, 미제출만 | 2.2절 4번 |
-| `qz_submit_attempt(attempt_id, answers jsonb)` | authenticated | 답 저장, 제출 시각, 지각, 점수. 제한 시간이 지나도 거부하지 않음 | 결정 5, 2.2절 5번 |
+| `qz_submit_attempt(attempt_id, answers jsonb)` | authenticated | 답 저장, 제출 시각, 지각, 점수. 제한 시간이 지나도 거부하지 않음. 이미 제출한 응시는 막힘 | 결정 5·9, 2.2절 4번·5번 |
 | `qz_record_leave(attempt_id)` | authenticated | 이탈 횟수 +1 | 결정 7 |
 | `qz_my_answers(contest_id)` | authenticated | 내 답안과 점수, 공개 뒤에만 정답 | 2.3절 2번·3번 |
 | `qz_attempt_list(contest_id)` | authenticated | 출제자에게 응시 목록과 이탈 횟수 | 2.2절 8번 |
