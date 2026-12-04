@@ -1,8 +1,10 @@
 <!-- 작성일시: 2026-12-03 19:56 (KST) -->
+<!-- 2026-12-05 갱신: 12/04 보완 공고 반영 -->
 
 # 구현 계획
 
-- 바탕 문서: `docs/DESIGN.md`(이하 「설계」), `docs/PRD.md`, `docs/기말 과제 공고 261204.pdf`(이하 「공고」). 나머지 내용은 11/27 공고와 같음 (12/04 공고 머리말)
+- 바탕 문서: `docs/DESIGN.md`(이하 「설계」), `docs/PRD.md`, `docs/기말 과제 공고 261126.md`(이하 「공고」)
+- 12/04 보완 공고: `docs/기말 과제 공고 261204.pdf`. 나머지 내용은 11/27 공고와 같음 (12/04 공고 머리말). 절·항 번호는 두 공고가 같다.
 - 근거 표기: 공고의 절·항과 번호. 설계의 결정 번호는 「설계 결정 N」으로 적는다.
 - 이 문서는 만들 순서와 끝 기준만 적는다. 언제 할지(날짜)는 적지 않는다.
 
@@ -179,7 +181,8 @@ S4 대회 화면의 표지(누구에게 보이는지까지)
     - `formatKst(date)`: `Asia/Seoul`로 표시한다.
   - `src/lib/time.test.ts`: `2026-12-15T09:00`과 `2026-12-15T09:00:00+09:00`이 같은 UTC 시각(`2026-12-15T00:00:00Z`)이 되는지 본다.
   - `src/app/contests/new/page.tsx`와 Server Action: `contest-title`, `contest-starts`(`datetime-local`), `contest-ends`, `contest-save`
-  - `src/app/page.tsx`: 대회 목록, `contest-link`, 출제자에게만 `contest-new`. 조회에 시각 조건, `limit`, `range`를 두지 않는다.
+  - `src/app/page.tsx`: 대회 목록, `contest-link`, 출제자에게만 `contest-new`
+    - 조회에 시각 조건, `limit`, `range`를 두지 않는다(2.6.1항, 설계 결정 10).
   - `src/app/contests/[id]/page.tsx`: 대회 이름, 시작·종료 시각 표시, `result` 자리
   - `supabase/migrations/0006_contest_functions.sql`: `qz_create_contest`, `qz_update_contest`, `qz_contest_view`
 - **확인 방법**
@@ -199,7 +202,8 @@ S4 대회 화면의 표지(누구에게 보이는지까지)
 - **끝 기준**
   - 출제자가 한국 시각으로 넣은 대회가 맞는 UTC 시각으로 저장되고, 길이·과거 시작 위반 요청은 서버에서 거부된다.
   - 외부인이 첫 화면에서 시작 전·진행 중·끝난 대회 전부를 한 화면에 보고, `contest-link`로 대회 화면에 간다.
-- **근거**: 2.2절 1번·3번, 2.6.3항, 2.6.6항 `contest-link`, 2.6.10항, 2.6.1항(12/04 더함 포함), 2.1절 「사용자별 역할은」 불릿(외부인), 3.1.1항 기본 기능 ①, 설계 결정 5·10
+- **근거**: 2.2절 1번·3번, 2.6.3항, 2.6.6항 `contest-link`, 2.6.10항, 2.6.1항, 2.1절 「사용자별 역할은」 불릿(외부인), 3.1.1항 기본 기능 ①, 설계 결정 5
+- **근거(12/04 반영)**: 2.6.1항 「첫 화면의 대회 목록에는」 불릿, 설계 결정 10
 - **커밋 메시지**: `feat: 대회 개최(KST 해석)와 대회 목록·대회 화면`
 
 ## 5. 문항 등록과 승인 4조건
@@ -214,8 +218,10 @@ S4 대회 화면의 표지(누구에게 보이는지까지)
 - **만들 파일**
   - `src/app/contests/[id]/QuestionForm.tsx`: `question-body`, `question-choice-1`~`4`, `question-correct`, `question-criterion`, `question-evidence`, `question-evidence-source`, `question-save`
     - 고칠 문항 id가 있으면 `qz_update_question`, 없으면 `qz_add_question`을 부른다. 저장 뒤 id와 칸을 비운다.
-  - `src/app/contests/[id]/SourceForm.tsx`: `source-text`, `source-save`. 문항 넣기 양식보다 위에 둔다.
-  - `src/app/contests/[id]/QuestionList.tsx`: 초안 카드 목록. 초안에만 `question-approve`. 승인한 문항에는 두지 않는다. 카드 안 글에는 `question-body` 등 입력 칸 표지를 붙이지 않는다.
+  - `src/app/contests/[id]/SourceForm.tsx`: `source-text`, `source-save`
+    - 문항 넣기 양식보다 위에 둔다(설계 결정 11).
+  - `src/app/contests/[id]/QuestionList.tsx`: 초안에만 `question-approve`. 승인한 문항에는 두지 않는다.
+    - 초안 카드 목록이다. 카드 안 글에는 `question-body` 등 입력 칸 표지를 붙이지 않는다(설계 결정 11).
   - `supabase/migrations/0007_question_functions.sql`: `qz_save_source`, `qz_add_question`, `qz_update_question`, `qz_delete_question`, `qz_approve_question`
 - **확인 방법**
   1. 출제자1로 4조건을 모두 채운 문항을 넣고 승인하면 `question-approve`가 사라진다(Playwright MCP).
@@ -241,7 +247,8 @@ S4 대회 화면의 표지(누구에게 보이는지까지)
   - 자료를 먼저 저장한 뒤, 양식 1개로 문항 5개를 연달아 저장·승인할 수 있다. 그동안 페이지를 다시 불러오지 않는다.
   - 4조건에 어긋난 초안의 승인은 서버에서 거부된다.
   - 입력 칸 표지 9종은 화면에 각각 1개다.
-- **근거**: 2.2절 1번·2번·3번, 2.5절 2번·3번·4번, 2.6.4항, 2.6.5항, 2.6.10항(「채점 프로그램은 양식 1개에」 불릿, 12/04 더함 2건 포함), 3.1.1항 기본 기능 ②, 설계 결정 2·8·11
+- **근거**: 2.2절 1번·2번, 2.5절 2번·3번·4번, 2.6.4항, 2.6.5항, 2.6.10항 「채점 프로그램은 양식 1개에」 불릿, 3.1.1항 기본 기능 ②, 설계 결정 2·8
+- **근거(12/04 반영)**: 2.6.10항 「채점 프로그램은 문항을 넣기 전에」 불릿, 2.6.10항 「승인」 불릿의 「같은 카드」 문장, 2.2절 3번(시작 뒤 고치기 금지), 설계 결정 11
 - **커밋 메시지**: `feat: 문항 등록·자료 저장·승인 4조건 검사`
 
 ## 6. AI 문항 초안과 실패 처리
@@ -270,12 +277,14 @@ S4 대회 화면의 표지(누구에게 보이는지까지)
 
 - **할 일**
   - `start-attempt`로 응시를 시작한다. 시작할 때 문항 순서와 선택지 순서를 섞어 `qz_attempt_items`에 저장한다.
-  - 미제출 응시가 있으면 표지 없는 「이어 풀기」로 같은 응시를 연다. 이어 풀기는 시각을 검사하지 않는다(설계 결정 4).
+  - 미제출 응시가 있으면 표지 없는 「이어 풀기」로 같은 응시를 연다.
+  - 이어 풀기는 시각을 검사하지 않는다(2.2절 5번, 설계 결정 4).
   - 응시 화면은 그 응시의 문항 전체를 1개 화면에 보인다. 「다음」 단추로 넘기지 않는다(2.6.6항, 설계 결정 9).
   - `answer-choice`는 그 문항의 `attempt-question` 요소 안에 둔다(2.6.6항, 설계 결정 9).
   - 응시 화면은 들어올 때 `qz_start_attempt`를 부르지 않고, 자기 응시를 읽은 뒤 `qz_attempt_questions`로 문항을 가져온다(설계 결정 9).
 - **만들 파일**
-  - `supabase/migrations/0008_attempt_functions.sql`: `qz_start_attempt`(기존 응시를 먼저 읽고, 없을 때만 시각·문항 수 검사), `qz_attempt_questions`(시각 검사 없음), `qz_save_response`
+  - `supabase/migrations/0008_attempt_functions.sql`: `qz_start_attempt`, `qz_attempt_questions`, `qz_save_response`
+    - `qz_start_attempt`는 기존 응시를 먼저 읽고, 없을 때만 시각·문항 수를 검사한다. `qz_attempt_questions`는 시각을 검사하지 않는다(설계 결정 4·9).
   - `src/app/contests/[id]/StartAttempt.tsx`
     - 미제출 응시가 없을 때만 `start-attempt`
     - 있으면 「이어 풀기」 링크(표지 없음)
@@ -300,7 +309,8 @@ S4 대회 화면의 표지(누구에게 보이는지까지)
   - 응시를 시작하면 모든 문항이 한 화면에 섞인 순서로 나오고, 선택지가 각 문항 요소 안에 4개씩 있다.
   - 새로고침이나 재진입에도 같은 응시·같은 순서가 나오고, 동시 요청에도 응시는 1개다.
   - 시작 조건을 어긴 요청은 서버에서 거부된다.
-- **근거**: 2.2절 3번·4번·7번, 2.1절 「출제자는 자기가」 불릿, 2.6.6항 `start-attempt`·`attempt-question`·`answer-choice`(12/04 더함 2건 포함), 2.3절 1번, 설계 결정 2·3·4·9
+- **근거**: 2.2절 3번·4번·7번, 2.1절 「출제자는 자기가」 불릿, 2.6.6항 `start-attempt`·`attempt-question`·`answer-choice`, 2.3절 1번, 설계 결정 2·3·4
+- **근거(12/04 반영)**: 2.6.6항 `attempt-question`(「문항 전체를 1개 화면에」), 2.6.6항 `answer-choice`(「attempt-question 요소 안에」), 2.2절 5번 「제한 시간이 지난 뒤 응시 화면에 다시 들어와도」, 설계 결정 9
 - **커밋 메시지**: `feat: 응시 시작(섞기 저장)·이어 풀기·동시 요청 1건 보장`
 
 ## 8. 답안 제출과 채점, 지각 판정
@@ -336,7 +346,8 @@ S4 대회 화면의 표지(누구에게 보이는지까지)
   - 제한 시간 안 제출은 「제출」, 지난 뒤 제출은 「지각」으로 서버 시각에 따라 기록된다.
   - 제한 시간이 지난 뒤 다시 들어와도 문항과 선택지가 남아 있어 제출할 수 있다.
   - 재제출과 점수·답안 변경 요청은 서버에서 거부된다.
-- **근거**: 2.2절 4번·5번(12/04 더함 포함)·6번, 2.3절 5번, 2.6.6항 `submit-answers`·`result`, 3.1.1항 기본 기능 ③, 설계 결정 5·9
+- **근거**: 2.2절 4번·5번·6번, 2.3절 5번, 2.6.6항 `submit-answers`·`result`, 3.1.1항 기본 기능 ③, 설계 결정 5
+- **근거(12/04 반영)**: 2.2절 5번 「제한 시간이 지난 뒤 응시 화면에 다시 들어와도」, 2.6.6항(제출한 응시로 다시 들어와도 문항을 보임), 설계 결정 9
 - **커밋 메시지**: `feat: 답안 제출·서버 시각 채점·지각 판정`
 
 ## 9. 내 답안과 정답 공개 시각
