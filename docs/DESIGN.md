@@ -250,6 +250,7 @@
     - 본문: 입력 칸이 아니라 화면에 글자로 보인다(`<p>` 등).
     - 판단 기준, 근거 문장, 근거의 출처: 글자로 보인다.
     - 승인 단추 `question-approve`
+    - 「고치기」 단추(표지 없음. 아래 「문항 고치기」)
   - 카드 안에는 그 문항의 본문만 둔다. 다른 초안의 본문을 두지 않는다.
   - 승인한 문항의 카드에는 `question-approve`를 두지 않는다(2.6.5항).
   - 카드 안의 글에는 `question-body`, `question-criterion`, `question-evidence`, `question-evidence-source` 표지를 붙이지 않는다. 이 표지는 문항 넣기 양식의 입력 칸에만 붙인다(2.6.4항, 2.6.5항).
@@ -260,8 +261,18 @@
     <p>근거: …</p>
     <p>출처: …</p>
     <button data-testid="question-approve">승인</button>
+    <button>고치기</button>
   </div>
   ```
+- **양식은 화면에 1개**(2.6.10항 「채점 프로그램은 양식 1개에 문항을 채워 저장한 뒤 승인함」)
+  - 대회 화면에 문항 넣기 양식은 1개만 둔다. 문항마다 양식을 만들지 않는다.
+  - `question-body`, `question-choice-1`~`question-choice-4`, `question-correct`, `question-criterion`, `question-evidence`, `question-evidence-source` 표지는 그 양식의 입력 칸에만 붙인다.
+  - 화면 어디에도 같은 표지를 2개 이상 두지 않는다.
+- **문항 고치기**(2.2절 1번, 2.2절 3번)
+  - 문항 고치기는 새 양식을 만들지 않고 위의 그 양식 1개를 다시 쓴다. 초안 카드의 「고치기」를 누르면 그 양식에 값이 채워지고, `question-save`로 저장한다.
+    - 양식이 고칠 문항의 id를 들고 있으면 `question-save`는 `qz_update_question`을 부르고, 없으면 `qz_add_question`을 부른다.
+  - 「고치기」 단추에는 `data-testid`를 붙이지 않는다. 공고의 표지 45개에 문항 고치기용 표지가 없다.
+  - 시작 시각이 지난 대회의 문항은 고칠 수 없다. 서버에서는 `qz_update_question`의 시작 전 검사와 트리거 `qz_lock_after_start`가 막는다(결정 5 「시작 뒤 변경 잠금」).
 
 ## 2. 화면 배치 결정(PRD 4장의 「택1」)
 
