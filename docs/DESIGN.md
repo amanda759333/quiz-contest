@@ -2,7 +2,7 @@
 
 # 설계: 공정한 온라인 퀴즈 대회 웹 앱
 
-- 바탕 문서: `docs/PRD.md`, `docs/기말 과제 공고 261126.md`(이하 「공고」)
+- 바탕 문서: `docs/PRD.md`, `docs/기말 과제 공고 261204.pdf`(이하 「공고」). 나머지 내용은 11/27 공고와 같음 (12/04 공고 머리말)
 - 근거 표기: 공고의 절·항과 번호. 번호 없는 불릿은 첫 몇 낱말로 적는다(공고 3.3절 5번 가.의 방식).
 - 이 문서의 결정은 구현 전 설계다. 실제로 막히는지는 `docs/TEST-PLAN.md`의 시험으로 확인한다. 이 문서는 어떤 것도 「확인했다」고 주장하지 않는다.
 
@@ -90,14 +90,15 @@
 **결정**
 - `qz_attempts`에 `UNIQUE (contest_id, player_id)` 제약을 둔다.
 - `qz_start_attempt(contest_id)` 함수의 흐름
-  1. 검사: 역할이 `player`인가, 자기 대회가 아닌가, `starts_at <= now() < ends_at`인가, 승인 문항 수가 5~20인가.
-  2. `INSERT ... ON CONFLICT (contest_id, player_id) DO NOTHING RETURNING id`
-  3. 행이 생겼으면 같은 트랜잭션에서 `qz_attempt_items`를 만들고 새 응시를 돌려준다.
-  4. 행이 생기지 않았으면 기존 응시를 읽는다.
-     - 미제출이면 그 응시를 돌려준다(이어 풀기).
+  1. 먼저 `(contest_id, player_id = auth.uid())`의 기존 응시를 읽는다.
+     - 미제출이면 시각 검사 없이 그 응시를 돌려준다(이어 풀기). 제한 시간이나 종료 시각이 지났어도 같다(2.2절 5번 「제한 시간이 지난 뒤 응시 화면에 다시 들어와도」).
      - 제출했으면 「막힘: 이미 응시함」 예외를 낸다.
+  2. 기존 응시가 없을 때만 새 응시 조건을 검사한다: 역할이 `player`인가, 자기 대회가 아닌가, `starts_at <= now() < ends_at`인가, 승인 문항 수가 5~20인가(2.2절 3번).
+  3. `INSERT ... ON CONFLICT (contest_id, player_id) DO NOTHING RETURNING id`
+  4. 행이 생겼으면 같은 트랜잭션에서 `qz_attempt_items`를 만들고 새 응시를 돌려준다.
+  5. 행이 생기지 않았으면(동시에 들어온 다른 요청이 먼저 만듦) 1번처럼 기존 응시를 읽어 돌려준다.
 - 동시에 두 요청이 와도 유일 제약이 DB에서 두 번째 INSERT를 막는다. 응시는 하나만 생기고, 두 요청 모두 같은 응시를 받는다.
-- 화면에서는 미제출 응시가 있으면 `start-attempt` 대신 표지 없는 「이어 풀기」 단추를 보인다(2.6.6항 `start-attempt` 불릿). 서버도 위 함수로 같은 응시를 돌려준다.
+- 화면에서는 미제출 응시가 있으면 `start-attempt` 대신 표지 없는 「이어 풀기」 단추를 보인다(2.6.6항 `start-attempt` 불릿). 제한 시간이나 종료 시각이 지나도 미제출이면 이 단추를 보인다(2.2절 5번). 서버도 위 함수로 같은 응시를 돌려준다.
 
 **까닭**
 - 2.2절 4번: 「응시자는 한 대회에 한 번만 응시할 수 있음」, 「응시를 시작한 뒤 답안을 제출하지 않았어도 다시 응시할 수 없음」, 「새 응시가 아니라 같은 응시를 이어 풀게 해야 함」
@@ -111,7 +112,8 @@
   - 모든 판정은 DB의 `now()`(트랜잭션 시작 시각, `timestamptz`)로 한다.
   - `started_at`과 `submitted_at`은 함수가 `now()`로 채운다. 브라우저가 보낸 시각을 받는 매개변수는 없다(2.2절 5번 「시간은 서버 시각을 기준으로 함」).
 - **지각 판정**
-  - 제출 함수 `qz_submit_attempt`가 `submitted_at = now()`를 넣고, `is_late = (submitted_at - started_at) > interval '5 minutes'`로 정한다.
+  - 제출 함수 `qz_submit_attempt`는 제한 시간이 지났다는 까닭으로 제출을 거부하지 않는다. 미제출인 자기 응시면 언제든 받는다(2.2절 5번).
+  - 흐름: ① 답을 저장한다 → ② 서버가 `submitted_at = now()`를 넣는다 → ③ `is_late = (submitted_at - started_at) > interval '5 minutes'`로 정한다 → ④ 점수를 정한다. 브라우저는 시각도, 지각 여부도 보내지 않는다.
   - 지각이면 `score = 0`, 아니면 맞힌 문항 수다(2.2절 5번·6번).
   - 지각이어도 제출은 접수한다. 화면은 「지각: …」을, 아니면 「제출: …」을 `result`에 보인다(2.2절 5번, 2.6.6항).
   - 제한 시간 5분은 상수 하나로 DB 함수에만 둔다(2.2절 5번 「모든 응시자에게 공통적으로 5분임」).
@@ -133,6 +135,7 @@
   - `qz_contest_sources`의 변경도 같은 조건으로 막는다.
     - 까닭: 승인은 「근거 문장이 자료에 있는가」로 판정했다(2.5절 3번). 시작 뒤에 자료가 바뀌면 그 판정의 바탕이 바뀐다.
 - **화면의 남은 시간 표시**: 서버가 준 `started_at`과 서버 현재 시각의 차이로 계산한 표시일 뿐이다. 판정에는 쓰지 않는다.
+  - 남은 시간이 0이 되어도 문항을 가리거나, 선택지를 막거나, 제출 단추를 없애거나, 다른 화면으로 보내지 않는다(2.2절 5번, 결정 9).
 
 ### 결정 6. 순위표
 
@@ -195,6 +198,66 @@
 - **응시 시작 조건**(2.2절 3번): `qz_start_attempt`가 `starts_at <= now() < ends_at`이고 승인 문항 수가 5개 이상 20개 이하일 때만 시작한다.
 - **막힘 표시**(2.4절): 함수는 금지된 요청에 `막힘: <사유>` 메시지로 예외를 낸다. 화면은 이를 별도 화면으로 옮기지 않고, 그 동작을 시도한 화면의 `result`에 그대로 보인다.
 
+### 결정 9. 응시 화면 구조와 제한 시간 뒤의 처리
+
+**결정**
+- **한 화면에 전부**: 응시 화면(`/contests/[id]/attempt`)은 `qz_attempt_questions(attempt_id)`가 돌려준 그 응시의 문항 전체를 `position` 순으로 한 화면에 나열한다. 문항을 1개씩 나누거나 「다음」 단추로 넘기지 않는다(2.6.6항).
+- **요소 구조**: 문항마다 `attempt-question` 요소 1개를 두고, 그 문항의 `answer-choice` 4개를 그 요소 **안에** 둔다(2.6.6항).
+  ```
+  <form>
+    <div data-testid="attempt-question">      ← position 1
+      <p>본문</p>
+      <label data-testid="answer-choice"> … </label> × 4
+    </div>
+    <div data-testid="attempt-question">      ← position 2
+      …
+    </div>
+    <button data-testid="submit-answers">
+  </form>
+  ```
+- **제한 시간 뒤**(2.2절 5번)
+  - 응시 화면은 언제 열어도 미제출 응시면 문항과 선택지, `submit-answers`를 그대로 보인다. 5분이 지났는지 화면이 판단해 무엇을 숨기는 코드는 두지 않는다.
+  - `qz_attempt_questions`는 자기 응시인지만 검사하고 시각을 검사하지 않는다. 그래서 제한 시간이 지난 뒤 다시 들어와도 같은 문항과 같은 순서가 나온다(결정 3).
+  - 제출하면 서버가 제출 시각으로 지각 여부를 정한다(결정 5 「지각 판정」). 지각이면 `result`에 「지각: …」, 아니면 「제출: …」을 보인다(2.2절 5번, 2.6.6항).
+  - 이미 제출한 응시로 응시 화면에 들어오면 문항 대신 제출했다는 안내를 보인다. 제출한 답안은 고칠 수 없기 때문이다(2.2절 4번).
+
+### 결정 10. 첫 화면의 대회 목록
+
+**결정**
+- 첫 화면은 `qz_contests`에서 대회 **전체**를 한 번에 가져온다(2.6.1항).
+  - 조회: `select id, title, starts_at, ends_at from qz_contests order by starts_at`
+  - 시작 전, 진행 중, 끝난 대회를 거르지 않는다. 시각으로 거르는 `where`를 두지 않는다.
+  - 쪽 나누기, 「더 보기」 단추, `limit`·`range`를 두지 않는다. 대회가 50개 있어도 1개 화면에 모두 나온다.
+- 대회마다 `contest-link`를 둔다(2.6.1항, 2.6.6항). 외부인도 같은 목록을 본다(`qz_contests`의 `anon` SELECT, 3.3절).
+
+### 결정 11. 자료 저장과 초안 카드
+
+**결정**
+- **자료를 먼저 저장**(2.6.10항 「채점 프로그램은 문항을 넣기 전에」 불릿)
+  - 대회 화면(S4)에서 그 대회의 출제자에게 `source-text` 칸과 `source-save` 단추를 문항 넣기 양식보다 위에 둔다.
+  - `source-save`는 `qz_save_source(contest_id, source_text)`를 부른다. 이 함수는 문항이 하나도 없어도 자료를 저장한다(`qz_contest_sources`에 대회당 1행, 다시 누르면 덮어씀). 시작 전에만 된다(결정 5 「시작 뒤 변경 잠금」).
+  - 순서: 대회 개최 → 대회 화면에서 자료 넣기 → `source-save` → 문항 넣기 → `question-save` → `question-approve`
+  - `source-save` 단추를 두므로 「자료를 문항 저장과 함께 저장」하는 흐름은 쓰지 않는다. `question-save`는 자료를 저장하지 않는다.
+  - 승인 검사(결정 8 「초안과 승인」)는 승인하는 때에 `qz_contest_sources`에 저장된 자료를 기준으로 근거 문장을 찾는다. 자료가 저장돼 있지 않으면 승인은 「막힘」이다(2.5절 3번).
+- **초안 카드**(2.6.10항 「승인」 불릿)
+  - 대회 화면의 출제자 영역에 그 대회의 문항을 카드 목록으로 보인다. 카드 1개 = 문항 1개다.
+  - 초안 카드 1개 안에 아래를 둔다.
+    - 본문: 입력 칸이 아니라 화면에 글자로 보인다(`<p>` 등).
+    - 판단 기준, 근거 문장, 근거의 출처: 글자로 보인다.
+    - 승인 단추 `question-approve`
+  - 카드 안에는 그 문항의 본문만 둔다. 다른 초안의 본문을 두지 않는다.
+  - 승인한 문항의 카드에는 `question-approve`를 두지 않는다(2.6.5항).
+  - 카드 안의 글에는 `question-body`, `question-criterion`, `question-evidence`, `question-evidence-source` 표지를 붙이지 않는다. 이 표지는 문항 넣기 양식의 입력 칸에만 붙인다(2.6.4항, 2.6.5항).
+  ```
+  <div class="draft-card">
+    <p>본문 글</p>
+    <p>기준: …</p>
+    <p>근거: …</p>
+    <p>출처: …</p>
+    <button data-testid="question-approve">승인</button>
+  </div>
+  ```
+
 ## 2. 화면 배치 결정(PRD 4장의 「택1」)
 
 | 택1 항목 | 결정 | 까닭 |
@@ -204,7 +267,7 @@
 | 응시 목록 | 대회 화면(S4) 안. 그 대회의 출제자에게만 보인다. | 링크 단계를 줄여 채점 프로그램이 찾을 자리를 하나로 한다(2.6.1항). |
 | 내 답안 | 대회 화면(S4) 안. 제출한 응시자에게만 보인다. `my-answers-link`는 두지 않는다. | 2.6.7항 `my-answers-link`는 「대회 화면에 없으면」 두는 것이다. |
 | 순위표 | 대회 화면(S4) 안. 외부인에게도 보인다. `leaderboard-link`는 두지 않는다. | 외부인이 첫 화면 → 대회 화면만으로 순위표에 닿는다(2.6.1항, 2.6.8항). |
-| 응시 화면 | `/contests/[id]/attempt`(S5) | 2.6.6항 |
+| 응시 화면 | `/contests/[id]/attempt`(S5). 그 응시의 문항 전체를 1개 화면에 보인다(결정 9). | 2.6.6항 |
 | `logout` | 로그인한 상태의 모든 화면에 보이는 공통 헤더에 둔다. | 공고에 위치 규정이 없다(2.6.2항). 사용자 결정(2026-12-03): 「공통 헤더나 바닥글」. 바닥글에는 `build-sha`·`submitter`가 있어 헤더로 정했다. |
 | `result` | 대회 화면(S4)과 응시 화면(S5) 둘 다에 둔다. 제출·지각·막힘·실패가 모두 이 표지로 나온다. | 공고에 위치 규정이 없다(2.6.6항). 사용자 결정(2026-12-03). 「지각」은 2.2절 5번, 「막힘」은 2.4절, 「실패」는 2.6.4항 `ai-draft` |
 | 「막힘」 표시 | 별도 화면으로 옮기지 않고, 그 동작을 시도한 화면의 `result`에 보인다. | 2.4절 「앱은 규칙에서」 불릿. 사용자 결정(2026-12-03) |
@@ -342,15 +405,15 @@ revoke all on all tables in schema public from anon, authenticated;
 | `qz_create_profile(role, display_name)` | authenticated | 프로필이 없을 때만 생성 | 2.1절 |
 | `qz_create_contest(title, starts_at, ends_at)` | authenticated | setter만. 시작 시각이 지금 이후인지 확인 | 2.2절 1번·3번 |
 | `qz_update_contest(id, title, starts_at, ends_at)` | authenticated | 자기 대회, 시작 전만 | 2.2절 3번 |
-| `qz_save_source(contest_id, source_text)` | authenticated | 자기 대회, 시작 전만 | 2.5절 4번 |
+| `qz_save_source(contest_id, source_text)` | authenticated | 자기 대회, 시작 전만. 문항이 없어도 저장(결정 11) | 2.5절 4번, 2.6.10항 |
 | `qz_add_question(contest_id, body, choices, correct_choice, criterion, evidence, evidence_source, origin)` | authenticated | 초안으로 추가 | 2.2절 1번·2번 |
 | `qz_update_question(...)` / `qz_delete_question(id)` | authenticated | 자기 대회, 시작 전. 수정하면 초안으로 되돌림 | 2.2절 1번·3번 |
 | `qz_approve_question(id)` | authenticated | 2.5절 3번 검사 뒤 승인 | 2.5절 3번 |
 | `qz_contest_view(contest_id)` | anon, authenticated | 대회 정보와 승인 문항 수 | 2.1절, 2.2절 3번 |
-| `qz_start_attempt(contest_id)` | authenticated | 결정 4 | 2.2절 3번·4번 |
-| `qz_attempt_questions(attempt_id)` | authenticated | 자기 응시의 섞은 문항(정답 없음) | 결정 2·3 |
+| `qz_start_attempt(contest_id)` | authenticated | 결정 4. 미제출 응시가 있으면 시각 검사 없이 돌려줌 | 2.2절 3번·4번·5번 |
+| `qz_attempt_questions(attempt_id)` | authenticated | 자기 응시의 섞은 문항(정답 없음). 시각 검사 없음(결정 9) | 결정 2·3, 2.2절 5번 |
 | `qz_save_response(attempt_id, question_id, choice)` | authenticated | 자기 응시, 미제출만 | 2.2절 4번 |
-| `qz_submit_attempt(attempt_id, answers jsonb)` | authenticated | 답 저장, 제출 시각, 지각, 점수 | 결정 5 |
+| `qz_submit_attempt(attempt_id, answers jsonb)` | authenticated | 답 저장, 제출 시각, 지각, 점수. 제한 시간이 지나도 거부하지 않음 | 결정 5, 2.2절 5번 |
 | `qz_record_leave(attempt_id)` | authenticated | 이탈 횟수 +1 | 결정 7 |
 | `qz_my_answers(contest_id)` | authenticated | 내 답안과 점수, 공개 뒤에만 정답 | 2.3절 2번·3번 |
 | `qz_attempt_list(contest_id)` | authenticated | 출제자에게 응시 목록과 이탈 횟수 | 2.2절 8번 |
