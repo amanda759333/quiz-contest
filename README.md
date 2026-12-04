@@ -24,7 +24,7 @@
 | 설계 | `docs/DESIGN.md` | 있음 |
 | 구현 계획 | `docs/PLAN.md` | 있음 |
 | 시험 계획 | `docs/TEST-PLAN.md` | 있음 |
-| 커스텀 명령어 | `.claude/commands/` 또는 `.claude/skills/`(기본 경로) | 아직 없음. 마감 전 채움 |
+| 커스텀 명령어 | `.claude/commands/`(기본 경로) | 있음(`before-fix.md`, `notice-check.md`) |
 
 ## 접근 제한 방식
 
