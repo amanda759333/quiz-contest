@@ -1,0 +1,323 @@
+-- 작성일시: 2026-12-05 03:39 (KST)
+-- 2026-12-05 내보냄. 마감 전에 다시 내보내 갱신할 것
+--
+-- 공고 2.7.2항: 현재 테이블, 제약, 정책을 Supabase MCP(execute_sql)로 실제 DB에서 조회해 내보낸 것이다.
+-- 프로젝트: rxgvvyqnjjlfvzufwose, 스키마: public, 대상: 이름이 qz_로 시작하는 테이블만(tf_ 테이블은 넣지 않음)
+-- 조회에 쓴 카탈로그: pg_attribute, pg_attrdef, pg_constraint(pg_get_constraintdef), pg_indexes,
+--   pg_class.relrowsecurity, information_schema.role_table_grants, pg_policies,
+--   pg_proc(pg_get_functiondef, has_function_privilege), pg_trigger(pg_get_triggerdef)
+-- 조회 시점의 개수: qz_ 테이블 7개, qz_ 정책 6개
+
+------------------------------------------------------------
+-- 1. 테이블과 제약
+------------------------------------------------------------
+
+create table public.qz_profiles (
+  user_id uuid not null,
+  display_name text not null,
+  role text not null,
+  created_at timestamp with time zone not null default now(),
+  constraint qz_profiles_pkey PRIMARY KEY (user_id),
+  constraint qz_profiles_display_name_check CHECK (((length(btrim(display_name)) >= 1) AND (length(btrim(display_name)) <= 40))),
+  constraint qz_profiles_role_check CHECK ((role = ANY (ARRAY['setter'::text, 'player'::text]))),
+  constraint qz_profiles_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
+);
+
+create table public.qz_contests (
+  id uuid not null default gen_random_uuid(),
+  setter_id uuid not null,
+  title text not null,
+  starts_at timestamp with time zone not null,
+  ends_at timestamp with time zone not null,
+  created_at timestamp with time zone not null default now(),
+  constraint qz_contests_pkey PRIMARY KEY (id),
+  constraint qz_contests_length_chk CHECK ((((ends_at - starts_at) >= '00:06:00'::interval) AND ((ends_at - starts_at) <= '24:00:00'::interval))),
+  constraint qz_contests_title_check CHECK ((length(btrim(title)) > 0)),
+  constraint qz_contests_setter_id_fkey FOREIGN KEY (setter_id) REFERENCES qz_profiles(user_id)
+);
+
+create table public.qz_contest_sources (
+  contest_id uuid not null,
+  source_text text not null,
+  updated_at timestamp with time zone not null default now(),
+  constraint qz_contest_sources_pkey PRIMARY KEY (contest_id),
+  constraint qz_contest_sources_contest_id_fkey FOREIGN KEY (contest_id) REFERENCES qz_contests(id) ON DELETE CASCADE
+);
+
+create table public.qz_questions (
+  id uuid not null default gen_random_uuid(),
+  contest_id uuid not null,
+  body text not null,
+  choices text[] not null,
+  correct_choice smallint not null,
+  approved boolean not null default false,
+  criterion text,
+  evidence text,
+  evidence_source text,
+  origin text not null default 'manual'::text,
+  created_at timestamp with time zone not null default now(),
+  constraint qz_questions_pkey PRIMARY KEY (id),
+  constraint qz_questions_body_check CHECK ((length(btrim(body)) > 0)),
+  constraint qz_questions_choices_check CHECK (((array_ndims(choices) = 1) AND (array_length(choices, 1) = 4))),
+  constraint qz_questions_correct_choice_check CHECK (((correct_choice >= 1) AND (correct_choice <= 4))),
+  constraint qz_questions_origin_check CHECK ((origin = ANY (ARRAY['manual'::text, 'ai'::text]))),
+  constraint qz_questions_contest_id_fkey FOREIGN KEY (contest_id) REFERENCES qz_contests(id) ON DELETE CASCADE
+);
+
+create table public.qz_attempts (
+  id uuid not null default gen_random_uuid(),
+  contest_id uuid not null,
+  player_id uuid not null,
+  started_at timestamp with time zone not null default now(),
+  submitted_at timestamp with time zone,
+  score integer,
+  is_late boolean,
+  leave_count integer not null default 0,
+  constraint qz_attempts_pkey PRIMARY KEY (id),
+  constraint qz_attempts_once UNIQUE (contest_id, player_id),
+  constraint qz_attempts_late_chk CHECK (((submitted_at IS NULL) = (is_late IS NULL))),
+  constraint qz_attempts_leave_count_check CHECK ((leave_count >= 0)),
+  constraint qz_attempts_score_check CHECK (((score IS NULL) OR (score >= 0))),
+  constraint qz_attempts_submit_chk CHECK (((submitted_at IS NULL) OR (submitted_at >= started_at))),
+  constraint qz_attempts_contest_id_fkey FOREIGN KEY (contest_id) REFERENCES qz_contests(id),
+  constraint qz_attempts_player_id_fkey FOREIGN KEY (player_id) REFERENCES qz_profiles(user_id)
+);
+
+create table public.qz_attempt_items (
+  attempt_id uuid not null,
+  question_id uuid not null,
+  "position" smallint not null,
+  choice_order smallint[] not null,
+  constraint qz_attempt_items_pkey PRIMARY KEY (attempt_id, question_id),
+  constraint qz_attempt_items_attempt_id_position_key UNIQUE (attempt_id, "position"),
+  constraint qz_attempt_items_choice_order_check CHECK (((array_length(choice_order, 1) = 4) AND (choice_order @> '{1,2,3,4}'::smallint[]))),
+  constraint qz_attempt_items_position_check CHECK ((("position" >= 1) AND ("position" <= 20))),
+  constraint qz_attempt_items_attempt_id_fkey FOREIGN KEY (attempt_id) REFERENCES qz_attempts(id) ON DELETE CASCADE,
+  constraint qz_attempt_items_question_id_fkey FOREIGN KEY (question_id) REFERENCES qz_questions(id)
+);
+
+create table public.qz_responses (
+  attempt_id uuid not null,
+  question_id uuid not null,
+  choice smallint not null,
+  constraint qz_responses_pkey PRIMARY KEY (attempt_id, question_id),
+  constraint qz_responses_choice_check CHECK (((choice >= 1) AND (choice <= 4))),
+  constraint qz_responses_attempt_id_question_id_fkey FOREIGN KEY (attempt_id, question_id) REFERENCES qz_attempt_items(attempt_id, question_id) ON DELETE CASCADE
+);
+
+------------------------------------------------------------
+-- 2. 인덱스(제약이 만든 인덱스는 뺌)
+------------------------------------------------------------
+
+CREATE INDEX qz_attempt_items_question_id_idx ON public.qz_attempt_items USING btree (question_id);
+CREATE INDEX qz_attempts_player_id_idx ON public.qz_attempts USING btree (player_id);
+CREATE INDEX qz_contests_setter_id_idx ON public.qz_contests USING btree (setter_id);
+CREATE INDEX qz_contests_starts_at_idx ON public.qz_contests USING btree (starts_at);
+CREATE INDEX qz_questions_contest_id_idx ON public.qz_questions USING btree (contest_id);
+
+------------------------------------------------------------
+-- 3. 테이블 권한(anon, authenticated에 실제로 있는 것만)
+--    qz_questions: anon·authenticated 권한 없음(조회 결과에 행이 없음)
+------------------------------------------------------------
+
+grant SELECT on public.qz_profiles to authenticated;
+grant SELECT on public.qz_contests to anon;
+grant SELECT on public.qz_contests to authenticated;
+grant SELECT on public.qz_contest_sources to authenticated;
+grant SELECT on public.qz_attempts to authenticated;
+grant SELECT on public.qz_attempt_items to authenticated;
+grant SELECT on public.qz_responses to authenticated;
+
+------------------------------------------------------------
+-- 4. RLS(relrowsecurity = true인 테이블)
+------------------------------------------------------------
+
+alter table public.qz_profiles enable row level security;
+alter table public.qz_contests enable row level security;
+alter table public.qz_contest_sources enable row level security;
+alter table public.qz_questions enable row level security;
+alter table public.qz_attempts enable row level security;
+alter table public.qz_attempt_items enable row level security;
+alter table public.qz_responses enable row level security;
+
+------------------------------------------------------------
+-- 5. 정책(pg_policies). qz_questions에는 정책이 없음
+------------------------------------------------------------
+
+create policy qz_profiles_select_own on public.qz_profiles
+  as permissive for select to authenticated
+  using ((user_id = ( SELECT auth.uid() AS uid)));
+
+create policy qz_contests_select_all on public.qz_contests
+  as permissive for select to anon, authenticated
+  using (true);
+
+create policy qz_contest_sources_select_setter on public.qz_contest_sources
+  as permissive for select to authenticated
+  using ((EXISTS ( SELECT 1
+   FROM qz_contests c
+  WHERE ((c.id = qz_contest_sources.contest_id) AND (c.setter_id = ( SELECT auth.uid() AS uid))))));
+
+create policy qz_attempts_select_own_or_setter on public.qz_attempts
+  as permissive for select to authenticated
+  using (((player_id = ( SELECT auth.uid() AS uid)) OR (EXISTS ( SELECT 1
+   FROM qz_contests c
+  WHERE ((c.id = qz_attempts.contest_id) AND (c.setter_id = ( SELECT auth.uid() AS uid)))))));
+
+create policy qz_attempt_items_select_own on public.qz_attempt_items
+  as permissive for select to authenticated
+  using ((EXISTS ( SELECT 1
+   FROM qz_attempts a
+  WHERE ((a.id = qz_attempt_items.attempt_id) AND (a.player_id = ( SELECT auth.uid() AS uid))))));
+
+create policy qz_responses_select_own_or_setter on public.qz_responses
+  as permissive for select to authenticated
+  using ((EXISTS ( SELECT 1
+   FROM (qz_attempts a
+     JOIN qz_contests c ON ((c.id = a.contest_id)))
+  WHERE ((a.id = qz_responses.attempt_id) AND ((a.player_id = ( SELECT auth.uid() AS uid)) OR (c.setter_id = ( SELECT auth.uid() AS uid)))))));
+
+------------------------------------------------------------
+-- 6. 함수(pg_get_functiondef)
+------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION public.qz_check_approval()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare
+  v_src text;
+begin
+  if tg_op = 'INSERT' then
+    new.approved := false;
+    return new;
+  end if;
+
+  if (new.body, new.choices, new.correct_choice, new.criterion, new.evidence, new.evidence_source)
+     is distinct from
+     (old.body, old.choices, old.correct_choice, old.criterion, old.evidence, old.evidence_source) then
+    new.approved := false;
+  end if;
+
+  if new.approved and not old.approved then
+    if (new.body || ' ' || array_to_string(new.choices, ' ')) ~ '(가장|최초|최고|제일|최대|최소)'
+       and coalesce(btrim(new.criterion), '') = '' then
+      raise exception '막힘: 최상급 표현이 있으면 판단 기준을 적어야 함';
+    end if;
+    select source_text into v_src from public.qz_contest_sources where contest_id = new.contest_id;
+    if coalesce(btrim(new.evidence), '') = '' or v_src is null
+       or strpos(replace(v_src, E'\r\n', E'\n'), replace(new.evidence, E'\r\n', E'\n')) = 0 then
+      raise exception '막힘: 근거 문장이 자료에 없음';
+    end if;
+    if coalesce(btrim(new.evidence_source), '') = '' then
+      raise exception '막힘: 근거의 출처를 채워야 함';
+    end if;
+    if (select count(distinct btrim(c)) from unnest(new.choices) as c
+         where coalesce(btrim(c), '') <> '') <> 4 then
+      raise exception '막힘: 선택지 4개는 서로 달라야 함';
+    end if;
+  end if;
+  return new;
+end $function$
+;
+CREATE OR REPLACE FUNCTION public.qz_leaderboard(p_contest_id uuid)
+ RETURNS TABLE(rank bigint, display_name text, score integer, elapsed integer)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select rank() over (order by a.score desc, e.sec asc),
+         p.display_name, a.score, e.sec
+    from public.qz_attempts a
+    join public.qz_profiles p on p.user_id = a.player_id
+   cross join lateral (select floor(extract(epoch from a.submitted_at - a.started_at))::int as sec) e
+   where a.contest_id = p_contest_id
+     and a.submitted_at is not null
+     and a.is_late = false
+   order by 1, 2
+$function$
+;
+CREATE OR REPLACE FUNCTION public.qz_lock_after_start()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare
+  v_starts timestamptz;
+begin
+  if tg_table_name = 'qz_contests' then
+    if (new.starts_at, new.ends_at) is distinct from (old.starts_at, old.ends_at)
+       and old.starts_at <= now() then
+      raise exception '막힘: 시작한 대회의 시각은 고칠 수 없음';
+    end if;
+    return new;
+  end if;
+
+  select starts_at into v_starts from public.qz_contests
+   where id = case when tg_op = 'DELETE' then old.contest_id else new.contest_id end;
+  if v_starts <= now() then
+    raise exception '막힘: 시작한 대회의 문항·자료는 고칠 수 없음';
+  end if;
+  if tg_op = 'UPDATE' and new.contest_id is distinct from old.contest_id then
+    select starts_at into v_starts from public.qz_contests where id = old.contest_id;
+    if v_starts <= now() then
+      raise exception '막힘: 시작한 대회의 문항·자료는 고칠 수 없음';
+    end if;
+  end if;
+  return case when tg_op = 'DELETE' then old else new end;
+end $function$
+;
+CREATE OR REPLACE FUNCTION public.qz_lock_submitted()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+begin
+  if exists (select 1 from public.qz_attempts a
+             where a.id = case when tg_op = 'DELETE' then old.attempt_id else new.attempt_id end
+               and a.submitted_at is not null) then
+    raise exception '막힘: 이미 냈음';
+  end if;
+  return case when tg_op = 'DELETE' then old else new end;
+end $function$
+;
+CREATE OR REPLACE FUNCTION public.qz_reveal_at(p_ends_at timestamp with time zone)
+ RETURNS timestamp with time zone
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$ select p_ends_at + interval '5 minutes' $function$
+;
+CREATE OR REPLACE FUNCTION public.qz_setter_questions(p_contest_id uuid)
+ RETURNS SETOF qz_questions
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select q.*
+    from public.qz_questions q
+    join public.qz_contests c on c.id = q.contest_id
+   where q.contest_id = p_contest_id
+     and c.setter_id = (select auth.uid())
+   order by q.created_at
+$function$
+;
+
+-- 함수 실행 권한(has_function_privilege 조회 결과, t = 실행 가능)
+-- qz_check_approval(): anon=f, authenticated=f
+-- qz_leaderboard(uuid): anon=t, authenticated=t
+-- qz_lock_after_start(): anon=f, authenticated=f
+-- qz_lock_submitted(): anon=f, authenticated=f
+-- qz_reveal_at(timestamp with time zone): anon=f, authenticated=f
+-- qz_setter_questions(uuid): anon=f, authenticated=t
+
+------------------------------------------------------------
+-- 7. 트리거(pg_get_triggerdef)
+------------------------------------------------------------
+
+CREATE TRIGGER qz_lock_after_start BEFORE INSERT OR DELETE OR UPDATE ON public.qz_contest_sources FOR EACH ROW EXECUTE FUNCTION qz_lock_after_start();
+CREATE TRIGGER qz_lock_after_start BEFORE UPDATE ON public.qz_contests FOR EACH ROW EXECUTE FUNCTION qz_lock_after_start();
+CREATE TRIGGER qz_check_approval BEFORE INSERT OR UPDATE ON public.qz_questions FOR EACH ROW EXECUTE FUNCTION qz_check_approval();
+CREATE TRIGGER qz_lock_after_start BEFORE INSERT OR DELETE OR UPDATE ON public.qz_questions FOR EACH ROW EXECUTE FUNCTION qz_lock_after_start();
+CREATE TRIGGER qz_lock_submitted BEFORE INSERT OR DELETE OR UPDATE ON public.qz_responses FOR EACH ROW EXECUTE FUNCTION qz_lock_submitted();
