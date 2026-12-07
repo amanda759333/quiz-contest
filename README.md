@@ -35,12 +35,15 @@
 ## DB 구조(2.7.3항 목록과 다른 곳)
 
 - **2.7.3항 테이블·열 이름을 바꾼 곳**: 바꾼 것 없음.
-- **더할 테이블과 열**: 설계(`docs/DESIGN.md` 3장, 4장)에서 아래를 더하기로 정했다. **아직 DB에 만들지 않았다.** DB를 만든 뒤 실제 구조와 맞춰 이 목록을 고친다(마감 전 채움).
-  - 테이블: `qz_contest_sources`, `qz_attempt_items`
-  - `qz_questions` 열: `criterion`, `evidence`, `evidence_source`, `origin`, `created_at`
-  - `qz_attempts` 열: `is_late`, `leave_count`
-  - `qz_profiles`, `qz_contests` 열: `created_at`
-  - `qz_contest_sources` 열: `updated_at`
+- **더한 테이블과 열**: 2026-12-05에 Supabase 프로젝트 `rxgvvyqnjjlfvzufwose`에 적용했다(마이그레이션 `20261204183510_qz_init`). 아래 목록은 실제 DB에서 내보낸 `db/schema.sql`에 있는 것 가운데 2.7.3항 목록에 없는 것이다.
+  - 더한 테이블 `qz_contest_sources`: `contest_id`, `source_text`, `updated_at`
+  - 더한 테이블 `qz_attempt_items`: `attempt_id`, `question_id`, `position`, `choice_order`
+  - `qz_profiles`에 더한 열: `created_at`
+  - `qz_contests`에 더한 열: `created_at`
+  - `qz_questions`에 더한 열: `criterion`, `evidence`, `evidence_source`, `origin`, `created_at`
+  - `qz_attempts`에 더한 열: `is_late`, `leave_count`
+  - `qz_responses`에 더한 열: 없음
+- **실제 DB에서 내보낸 구조**: `db/schema.sql`
 
 ## 앱 화면의 구성
 
