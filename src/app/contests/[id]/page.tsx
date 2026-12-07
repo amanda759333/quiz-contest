@@ -8,6 +8,8 @@ import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth";
 import { contestStatus, formatKst, hasStarted } from "@/lib/kst";
+import Leaderboard from "./Leaderboard";
+import MyAnswers from "./MyAnswers";
 import SetterPanel from "./SetterPanel";
 import StartAttemptButton from "./StartAttemptButton";
 import type { SetterQuestion } from "./types";
@@ -48,6 +50,7 @@ async function ContestDetail({ params }: { params: Promise<{ id: string }> }) {
       </dl>
       <SetterArea contest={contest} />
       <PlayerArea contest={contest} />
+      <Leaderboard contestId={contest.id} />
     </section>
   );
 }
@@ -56,7 +59,7 @@ async function ContestDetail({ params }: { params: Promise<{ id: string }> }) {
 // 출제자 영역과 함께 그려지는 일이 없으므로 result가 한 화면에 2개가 되지 않는다.
 // - 응시가 없으면 start-attempt
 // - 내지 않은 응시가 있으면 표지 없는 「이어 풀기」(제한 시간이나 종료 시각이 지나도 같다)
-// - 낸 응시가 있으면 응시 화면 링크만(다시 응시할 수 없다)
+// - 낸 응시가 있으면 응시 화면 링크와 내 답안(my-answers, 다시 응시할 수 없다)
 async function PlayerArea({ contest }: { contest: Contest }) {
   const { user, profile } = await getCurrentUser();
   if (!user) {
@@ -87,10 +90,12 @@ async function PlayerArea({ contest }: { contest: Contest }) {
           시작한 응시가 있습니다. <Link href={attemptHref}>이어 풀기</Link>
         </p>
       ) : (
-        <p>
-          이미 답안을 냈습니다({attempt.is_late ? "지각 제출, 0점" : `점수 ${attempt.score}점`}). 한 대회에는 한 번만
-          응시할 수 있습니다. <Link href={attemptHref}>응시 화면 보기</Link>
-        </p>
+        <>
+          <p>
+            이미 답안을 냈습니다. 한 대회에는 한 번만 응시할 수 있습니다. <Link href={attemptHref}>응시 화면 보기</Link>
+          </p>
+          <MyAnswers contestId={contest.id} score={attempt.score} isLate={attempt.is_late} />
+        </>
       )}
     </section>
   );
