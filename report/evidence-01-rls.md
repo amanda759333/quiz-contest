@@ -5,7 +5,9 @@
 - 확인한 커밋: `3139d51` (`git log -1 --oneline` 출력: `3139d51 docs: README DB 구조 절을 db/schema.sql의 테이블 7개·열 전체 표로 다시 적음`)
 - 대상: Supabase 프로젝트 `rxgvvyqnjjlfvzufwose`, REST `https://rxgvvyqnjjlfvzufwose.supabase.co/rest/v1/`
 - 쓴 키: Supabase MCP `get_publishable_keys`가 돌려준 `sb_publishable_…`(type `publishable`) 1개. secret 키와 service_role 키는 쓰지 않았다. 키 값은 이 파일에 적지 않고 「(publishable 키)」로 가렸다.
-- 근거 절: 공고 2.3절 1번(정답은 정답 공개 시각 전에 그 대회의 출제자 말고는 볼 수 없음), 2.1절(외부인은 대회 목록을 볼 수 있음)
+- 근거 절(공고 `docs/기말 과제 공고 261126.md` 원문):
+  - 2.3절 1번(126줄): 「정답 공개 시각은 대회의 종료 시각에 제한 시간을 더한 시각이며, 그 전에는 그 대회의 출제자 말고는 누구도 정답을 볼 수 없음」
+  - 2.1절(82줄): 「외부인: 로그인하지 않은 사람이며, 대회 목록, 대회 화면, 순위표만 볼 수 있어야 함」
 - 응답은 `curl -i`가 출력한 원문을 그대로 붙였다(머리글 포함, 줄임 없음).
 
 ## 결과 한눈에
