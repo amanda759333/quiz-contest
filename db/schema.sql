@@ -1,12 +1,13 @@
 -- 작성일시: 2026-12-05 03:39 (KST)
 -- 2026-12-05 내보냄. 마감 전에 다시 내보내 갱신할 것
+-- 2026-12-07 다시 내보냄(qz_create_profile 함수 추가 반영)
 --
 -- 공고 2.7.2항: 현재 테이블, 제약, 정책을 Supabase MCP(execute_sql)로 실제 DB에서 조회해 내보낸 것이다.
 -- 프로젝트: rxgvvyqnjjlfvzufwose, 스키마: public, 대상: 이름이 qz_로 시작하는 테이블만(tf_ 테이블은 넣지 않음)
 -- 조회에 쓴 카탈로그: pg_attribute, pg_attrdef, pg_constraint(pg_get_constraintdef), pg_indexes,
 --   pg_class.relrowsecurity, information_schema.role_table_grants, pg_policies,
 --   pg_proc(pg_get_functiondef, has_function_privilege), pg_trigger(pg_get_triggerdef)
--- 조회 시점의 개수: qz_ 테이블 7개, qz_ 정책 6개
+-- 조회 시점의 개수: qz_ 테이블 7개, qz_ 정책 6개, qz_ 함수 7개
 
 ------------------------------------------------------------
 -- 1. 테이블과 제약
@@ -221,6 +222,34 @@ begin
   return new;
 end $function$
 ;
+CREATE OR REPLACE FUNCTION public.qz_create_profile(p_role text, p_display_name text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := (select auth.uid());
+begin
+  if v_uid is null then
+    raise exception '막힘: 로그인해야 함';
+  end if;
+  if p_role is null or p_role not in ('setter', 'player') then
+    raise exception '막힘: 역할은 출제자(setter)나 응시자(player)여야 함';
+  end if;
+  if length(btrim(coalesce(p_display_name, ''))) not between 1 and 40 then
+    raise exception '막힘: 표시 이름은 1~40자여야 함';
+  end if;
+
+  insert into public.qz_profiles (user_id, display_name, role)
+  values (v_uid, btrim(p_display_name), p_role)
+  on conflict (user_id) do nothing;
+
+  if not found then
+    raise exception '막힘: 역할은 이미 정했으므로 바꿀 수 없음';
+  end if;
+end $function$
+;
 CREATE OR REPLACE FUNCTION public.qz_leaderboard(p_contest_id uuid)
  RETURNS TABLE(rank bigint, display_name text, score integer, elapsed integer)
  LANGUAGE sql
@@ -306,6 +335,7 @@ $function$
 
 -- 함수 실행 권한(has_function_privilege 조회 결과, t = 실행 가능)
 -- qz_check_approval(): anon=f, authenticated=f
+-- qz_create_profile(text,text): anon=f, authenticated=t
 -- qz_leaderboard(uuid): anon=t, authenticated=t
 -- qz_lock_after_start(): anon=f, authenticated=f
 -- qz_lock_submitted(): anon=f, authenticated=f
