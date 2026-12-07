@@ -173,3 +173,78 @@ alt-svc: h3=":443"; ma=86400
 
 {"code":"42501","details":null,"hint":"Grant the required privileges to the current role with: GRANT INSERT ON public.qz_contests TO anon;","message":"permission denied for table qz_contests"}
 ```
+
+## ⑤ 로그인한 응시자(authenticated)
+
+- 확인한 날짜와 시각: 2026-12-07 11:09 (KST)
+- 확인한 커밋: `cdce0eb` (`git log -1 --oneline` 출력: `cdce0eb docs(report): 증거 01 근거 절을 공고 원문 인용으로 바꿈`)
+- 방법: Supabase MCP `execute_sql`로 DB 권한과 정책을 조회했다. **로그인한 계정으로 REST 요청은 보내지 않았다.**
+
+### 조회 1: `qz_questions`에 대한 anon, authenticated의 테이블 권한
+
+보낸 쿼리:
+
+```sql
+select grantee, table_schema, table_name, privilege_type
+from information_schema.role_table_grants
+where table_schema = 'public' and table_name = 'qz_questions' and grantee in ('anon', 'authenticated')
+order by grantee, privilege_type;
+```
+
+받은 출력 원문:
+
+```json
+[]
+```
+
+### 조회 2: `qz_questions`의 정책 목록
+
+보낸 쿼리:
+
+```sql
+select schemaname, tablename, policyname, permissive, roles, cmd, qual, with_check
+from pg_policies
+where schemaname = 'public' and tablename = 'qz_questions'
+order by policyname;
+```
+
+받은 출력 원문:
+
+```json
+[]
+```
+
+### 조회 3(보조): 조회 1의 빈 결과가 테이블 이름을 잘못 써서 나온 것이 아님을 보이려고, 역할을 거르지 않고 같은 테이블을 조회했다
+
+보낸 쿼리:
+
+```sql
+select grantee, string_agg(privilege_type, ', ' order by privilege_type) as privileges
+from information_schema.role_table_grants
+where table_schema = 'public' and table_name = 'qz_questions'
+group by grantee
+order by grantee;
+```
+
+받은 출력 원문:
+
+```json
+[{"grantee":"postgres","privileges":"DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE"},{"grantee":"service_role","privileges":"DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE"}]
+```
+
+`qz_questions`에 권한이 있는 역할은 `postgres`와 `service_role`뿐이고, `anon`과 `authenticated`는 없다. `service_role`(secret 키)은 서버 환경 변수에만 두는 키다.
+
+### 해석
+
+- Postgres는 테이블 권한(GRANT)을 RLS 정책보다 먼저 검사한다. 테이블 권한이 없으면 RLS 정책을 보기 전에 `permission denied`로 거부한다.
+- 조회 1에서 `authenticated`에는 `qz_questions`의 SELECT 권한이 없다. 그래서 로그인한 응시자의 요청은 정책과 무관하게 막힌다.
+- 조회 2에서 정책도 0개다. 권한이 있었더라도, RLS가 켜진 테이블에 정책이 없으면 행이 하나도 보이지 않는다.
+- ①·②의 anon 요청이 받은 `42501 permission denied for table qz_questions`는 이 권한 검사에서 나온 거부다. authenticated도 같은 이유로 거부될 것으로 예상한다. 다만 이것은 아직 요청을 보내 확인하지 않은 예상이다.
+
+### 근거
+
+- 공고 2.3절 1번(`docs/기말 과제 공고 261126.md` 126줄): 「정답 공개 시각은 대회의 종료 시각에 제한 시간을 더한 시각이며, 그 전에는 그 대회의 출제자 말고는 누구도 정답을 볼 수 없음」
+
+### 아직 하지 않은 것
+
+- 로그인한 응시자 계정으로 실제 요청을 보내 확인하는 일은 앱에 로그인이 생긴 뒤에 한다. 지금은 DB 권한 조회로만 확인했다.
