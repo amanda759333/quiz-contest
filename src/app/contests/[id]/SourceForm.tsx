@@ -3,19 +3,21 @@
 
 // 대회의 자료 칸(공고 2.6.4항 source-text, source-save). 문항 넣기 양식보다 위에 둔다(DESIGN 결정 11).
 // 문항이 하나도 없어도 저장할 수 있다(2.6.10항).
-import { useState, useTransition } from "react";
+// 글은 SetterPanel이 들고 있다. ai-draft 단추도 같은 글을 쓰기 때문이다.
+import { useTransition } from "react";
 import { saveSource } from "./actions";
 
 export default function SourceForm({
   contestId,
-  initialSource,
+  text,
+  setText,
   onResult,
 }: {
   contestId: string;
-  initialSource: string;
+  text: string;
+  setText: (text: string) => void;
   onResult: (message: string) => void;
 }) {
-  const [text, setText] = useState(initialSource);
   const [pending, startTransition] = useTransition();
 
   return (

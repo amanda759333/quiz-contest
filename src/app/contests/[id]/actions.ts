@@ -6,33 +6,8 @@
 // 이 파일은 그 함수를 부르고 「막힘: …」 안내를 화면에 돌려줄 뿐이다.
 // 저장·승인 뒤에는 페이지를 다시 불러오지 않고, 문항 목록만 돌려주어 카드 목록을 다시 그린다.
 import { createClient } from "@/lib/supabase/server";
-import type { ActionResult, QuestionFields, SetterQuestion } from "./types";
-
-type Supabase = Awaited<ReturnType<typeof createClient>>;
-
-function blocked(message: string | undefined): string {
-  const m = message ?? "처리하지 못함";
-  return m.startsWith("막힘") ? m : `막힘: ${m}`;
-}
-
-// 문항 목록은 qz_setter_questions로만 읽는다. 그 대회의 출제자가 아니면 0행이다.
-async function loadQuestions(supabase: Supabase, contestId: string): Promise<SetterQuestion[]> {
-  const { data } = await supabase.rpc("qz_setter_questions", { p_contest_id: contestId });
-  return ((data ?? []) as SetterQuestion[]).map((q) => ({
-    id: q.id,
-    body: q.body,
-    choices: q.choices,
-    correct_choice: q.correct_choice,
-    approved: q.approved,
-    criterion: q.criterion,
-    evidence: q.evidence,
-    evidence_source: q.evidence_source,
-  }));
-}
-
-function str(v: unknown): string {
-  return typeof v === "string" ? v : "";
-}
+import { blocked, loadQuestions, str } from "./setter-data";
+import type { ActionResult, QuestionFields } from "./types";
 
 export async function saveSource(contestId: string, sourceText: string): Promise<ActionResult> {
   const supabase = await createClient();

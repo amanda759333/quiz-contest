@@ -2,10 +2,11 @@
 "use client";
 
 // 대회 화면의 출제자 영역. 그 대회의 출제자에게만 그린다(page.tsx에서 확인).
-// 순서: 자료 칸 → 문항 넣기 양식(1개) → result → 초안 카드 목록(DESIGN 결정 11).
-// result는 이 영역에 1개만 두고, 자료 저장·문항 저장·승인의 결과를 모두 여기에 보인다(2.6.6항).
+// 순서: 자료 칸 → ai-draft 단추 → 문항 넣기 양식(1개) → result → 초안 카드 목록(DESIGN 결정 11).
+// result는 이 영역에 1개만 두고, 자료 저장·AI 초안·문항 저장·승인의 결과를 모두 여기에 보인다(2.6.6항).
 import { useState, useTransition } from "react";
 import { approveQuestion, saveQuestion } from "./actions";
+import AiDraftButton from "./AiDraftButton";
 import QuestionForm, { EMPTY_FIELDS } from "./QuestionForm";
 import QuestionList from "./QuestionList";
 import SourceForm from "./SourceForm";
@@ -22,6 +23,7 @@ export default function SetterPanel({
   initialQuestions: SetterQuestion[];
   locked: boolean;
 }) {
+  const [sourceText, setSourceText] = useState(initialSource);
   const [questions, setQuestions] = useState(initialQuestions);
   const [fields, setFields] = useState<QuestionFields>(EMPTY_FIELDS);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -67,7 +69,17 @@ export default function SetterPanel({
       ) : (
         <>
           <h4>자료</h4>
-          <SourceForm contestId={contestId} initialSource={initialSource} onResult={setMessage} />
+          <SourceForm contestId={contestId} text={sourceText} setText={setSourceText} onResult={setMessage} />
+          <h4>AI 초안</h4>
+          <AiDraftButton
+            contestId={contestId}
+            sourceText={sourceText}
+            disabled={pending}
+            onResult={(m, qs) => {
+              if (qs) setQuestions(qs);
+              setMessage(m);
+            }}
+          />
           <h4>문항 넣기</h4>
           <QuestionForm
             fields={fields}
