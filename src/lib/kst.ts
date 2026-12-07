@@ -56,3 +56,8 @@ export function contestStatus(startsAt: string, endsAt: string, nowMs: number = 
   if (nowMs < Date.parse(endsAt)) return "진행 중";
   return "끝남";
 }
+
+/** 대회가 시작했는가(서버에서 화면을 그릴 때 쓰는 표시용). 막는 판정은 DB 함수가 now()로 한다. */
+export function hasStarted(startsAt: string, nowMs: number = Date.now()): boolean {
+  return nowMs >= Date.parse(startsAt);
+}
