@@ -4,13 +4,14 @@
 -- 2026-12-07 다시 내보냄(qz_create_contest 함수 추가 반영)
 -- 2026-12-07 다시 내보냄(자료·문항·승인 함수 5개 추가 반영)
 -- 2026-12-07 다시 내보냄(응시·제출 함수 7개 추가 반영)
+-- 2026-12-07 다시 내보냄(내 답안 함수 qz_my_answers 추가 반영)
 --
 -- 공고 2.7.2항: 현재 테이블, 제약, 정책을 Supabase MCP(execute_sql)로 실제 DB에서 조회해 내보낸 것이다.
 -- 프로젝트: rxgvvyqnjjlfvzufwose, 스키마: public, 대상: 이름이 qz_로 시작하는 테이블만(tf_ 테이블은 넣지 않음)
 -- 조회에 쓴 카탈로그: pg_attribute, pg_attrdef, pg_constraint(pg_get_constraintdef), pg_indexes,
 --   pg_class.relrowsecurity, information_schema.role_table_grants, pg_policies,
 --   pg_proc(pg_get_functiondef, has_function_privilege), pg_trigger(pg_get_triggerdef)
--- 조회 시점의 개수: qz_ 테이블 7개, qz_ 정책 6개, qz_ 함수 20개
+-- 조회 시점의 개수: qz_ 테이블 7개, qz_ 정책 6개, qz_ 함수 21개
 
 ------------------------------------------------------------
 -- 1. 테이블과 제약
@@ -512,6 +513,35 @@ begin
   return case when tg_op = 'DELETE' then old else new end;
 end $function$
 ;
+CREATE OR REPLACE FUNCTION public.qz_my_answers(p_contest_id uuid)
+ RETURNS TABLE("position" smallint, body text, my_choice smallint, my_choice_text text, correct_choice smallint, correct_choice_text text, revealed boolean, reveal_at timestamp with time zone)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select i."position",
+         q.body,
+         r.choice,
+         q.choices[r.choice],
+         case when v.revealed then q.correct_choice end,
+         case when v.revealed then q.choices[q.correct_choice] end,
+         v.revealed,
+         v.reveal_at
+    from public.qz_attempts a
+    join public.qz_contests c on c.id = a.contest_id
+    cross join lateral (
+      select public.qz_reveal_at(c.ends_at) as reveal_at,
+             now() >= public.qz_reveal_at(c.ends_at) as revealed
+    ) v
+    join public.qz_attempt_items i on i.attempt_id = a.id
+    join public.qz_questions q on q.id = i.question_id
+    left join public.qz_responses r on r.attempt_id = a.id and r.question_id = i.question_id
+   where a.contest_id = p_contest_id
+     and a.player_id = (select auth.uid())
+     and a.submitted_at is not null
+   order by i."position"
+$function$
+;
 CREATE OR REPLACE FUNCTION public.qz_record_leave(p_attempt_id uuid)
  RETURNS integer
  LANGUAGE plpgsql
@@ -773,6 +803,7 @@ $function$
 -- qz_leaderboard(uuid): anon=t, authenticated=t
 -- qz_lock_after_start(): anon=f, authenticated=f
 -- qz_lock_submitted(): anon=f, authenticated=f
+-- qz_my_answers(uuid): anon=f, authenticated=t
 -- qz_record_leave(uuid): anon=f, authenticated=t
 -- qz_reveal_at(timestamp with time zone): anon=f, authenticated=f
 -- qz_save_response(uuid,uuid,integer): anon=f, authenticated=t
