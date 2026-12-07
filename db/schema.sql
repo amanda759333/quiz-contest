@@ -3,13 +3,14 @@
 -- 2026-12-07 다시 내보냄(qz_create_profile 함수 추가 반영)
 -- 2026-12-07 다시 내보냄(qz_create_contest 함수 추가 반영)
 -- 2026-12-07 다시 내보냄(자료·문항·승인 함수 5개 추가 반영)
+-- 2026-12-07 다시 내보냄(응시·제출 함수 7개 추가 반영)
 --
 -- 공고 2.7.2항: 현재 테이블, 제약, 정책을 Supabase MCP(execute_sql)로 실제 DB에서 조회해 내보낸 것이다.
 -- 프로젝트: rxgvvyqnjjlfvzufwose, 스키마: public, 대상: 이름이 qz_로 시작하는 테이블만(tf_ 테이블은 넣지 않음)
 -- 조회에 쓴 카탈로그: pg_attribute, pg_attrdef, pg_constraint(pg_get_constraintdef), pg_indexes,
 --   pg_class.relrowsecurity, information_schema.role_table_grants, pg_policies,
 --   pg_proc(pg_get_functiondef, has_function_privilege), pg_trigger(pg_get_triggerdef)
--- 조회 시점의 개수: qz_ 테이블 7개, qz_ 정책 6개, qz_ 함수 13개
+-- 조회 시점의 개수: qz_ 테이블 7개, qz_ 정책 6개, qz_ 함수 20개
 
 ------------------------------------------------------------
 -- 1. 테이블과 제약
@@ -247,6 +248,30 @@ begin
 end
 $function$
 ;
+CREATE OR REPLACE FUNCTION public.qz_assert_own_open_attempt(p_attempt_id uuid)
+ RETURNS qz_attempts
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := (select auth.uid());
+  v_a public.qz_attempts;
+begin
+  if v_uid is null then
+    raise exception '막힘: 로그인해야 함';
+  end if;
+  select * into v_a from public.qz_attempts where id = p_attempt_id for update;
+  if not found or v_a.player_id <> v_uid then
+    raise exception '막힘: 자기 응시만 다룰 수 있음';
+  end if;
+  if v_a.submitted_at is not null then
+    raise exception '막힘: 이미 냈음';
+  end if;
+  return v_a;
+end
+$function$
+;
 CREATE OR REPLACE FUNCTION public.qz_assert_own_open_contest(p_contest_id uuid)
  RETURNS void
  LANGUAGE plpgsql
@@ -275,6 +300,42 @@ begin
     raise exception '막힘: 시작한 대회의 문항·자료는 고칠 수 없음';
   end if;
 end
+$function$
+;
+CREATE OR REPLACE FUNCTION public.qz_attempt_list(p_contest_id uuid)
+ RETURNS TABLE(attempt_id uuid, display_name text, started_at timestamp with time zone, submitted_at timestamp with time zone, is_late boolean, score integer, leave_count integer)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select a.id, p.display_name, a.started_at, a.submitted_at, a.is_late, a.score, a.leave_count
+    from public.qz_attempts a
+    join public.qz_contests c on c.id = a.contest_id
+    join public.qz_profiles p on p.user_id = a.player_id
+   where a.contest_id = p_contest_id
+     and c.setter_id = (select auth.uid())
+   order by a.started_at, a.id
+$function$
+;
+CREATE OR REPLACE FUNCTION public.qz_attempt_questions(p_attempt_id uuid)
+ RETURNS TABLE("position" smallint, question_id uuid, body text, choices jsonb, chosen smallint)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select i."position",
+         q.id,
+         q.body,
+         (select jsonb_agg(jsonb_build_object('no', o.no, 'text', q.choices[o.no]) order by o.k)
+            from unnest(i.choice_order) with ordinality as o(no, k)),
+         r.choice
+    from public.qz_attempt_items i
+    join public.qz_attempts a on a.id = i.attempt_id
+    join public.qz_questions q on q.id = i.question_id
+    left join public.qz_responses r on r.attempt_id = i.attempt_id and r.question_id = i.question_id
+   where i.attempt_id = p_attempt_id
+     and a.player_id = (select auth.uid())
+   order by i."position"
 $function$
 ;
 CREATE OR REPLACE FUNCTION public.qz_check_approval()
@@ -451,12 +512,50 @@ begin
   return case when tg_op = 'DELETE' then old else new end;
 end $function$
 ;
+CREATE OR REPLACE FUNCTION public.qz_record_leave(p_attempt_id uuid)
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_n int;
+begin
+  perform public.qz_assert_own_open_attempt(p_attempt_id);
+  update public.qz_attempts set leave_count = leave_count + 1
+   where id = p_attempt_id
+  returning leave_count into v_n;
+  return v_n;
+end
+$function$
+;
 CREATE OR REPLACE FUNCTION public.qz_reveal_at(p_ends_at timestamp with time zone)
  RETURNS timestamp with time zone
  LANGUAGE sql
  STABLE
  SET search_path TO ''
 AS $function$ select p_ends_at + interval '5 minutes' $function$
+;
+CREATE OR REPLACE FUNCTION public.qz_save_response(p_attempt_id uuid, p_question_id uuid, p_choice integer)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  perform public.qz_assert_own_open_attempt(p_attempt_id);
+  if p_choice is null or p_choice not between 1 and 4 then
+    raise exception '막힘: 답은 선택지 번호 1~4 가운데 하나여야 함';
+  end if;
+  if not exists (select 1 from public.qz_attempt_items
+                  where attempt_id = p_attempt_id and question_id = p_question_id) then
+    raise exception '막힘: 이 응시에 없는 문항임';
+  end if;
+  insert into public.qz_responses (attempt_id, question_id, choice)
+  values (p_attempt_id, p_question_id, p_choice)
+  on conflict (attempt_id, question_id) do update set choice = excluded.choice;
+end
+$function$
 ;
 CREATE OR REPLACE FUNCTION public.qz_save_source(p_contest_id uuid, p_source_text text)
  RETURNS void
@@ -488,6 +587,141 @@ AS $function$
    where q.contest_id = p_contest_id
      and c.setter_id = (select auth.uid())
    order by q.created_at
+$function$
+;
+CREATE OR REPLACE FUNCTION public.qz_start_attempt(p_contest_id uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := (select auth.uid());
+  v_id uuid;
+  v_submitted timestamptz;
+  v_setter uuid;
+  v_starts timestamptz;
+  v_ends timestamptz;
+  v_n int;
+begin
+  if v_uid is null then
+    raise exception '막힘: 로그인해야 함';
+  end if;
+
+  select id, submitted_at into v_id, v_submitted
+    from public.qz_attempts where contest_id = p_contest_id and player_id = v_uid;
+  if found then
+    if v_submitted is not null then
+      raise exception '막힘: 이미 응시함(한 대회에 한 번만 응시할 수 있음)';
+    end if;
+    return v_id;
+  end if;
+
+  select setter_id, starts_at, ends_at into v_setter, v_starts, v_ends
+    from public.qz_contests where id = p_contest_id;
+  if not found then
+    raise exception '막힘: 대회가 없음';
+  end if;
+  if v_setter = v_uid then
+    raise exception '막힘: 자기가 만든 대회에는 응시할 수 없음';
+  end if;
+  if not exists (select 1 from public.qz_profiles where user_id = v_uid and role = 'player') then
+    raise exception '막힘: 응시자만 응시할 수 있음';
+  end if;
+  if now() < v_starts then
+    raise exception '막힘: 대회가 아직 시작하지 않음';
+  end if;
+  if now() >= v_ends then
+    raise exception '막힘: 대회가 끝남';
+  end if;
+  select count(*) into v_n from public.qz_questions where contest_id = p_contest_id and approved;
+  if v_n not between 5 and 20 then
+    raise exception '막힘: 승인한 문항이 5개 이상 20개 이하일 때만 응시할 수 있음(지금 %개)', v_n;
+  end if;
+
+  -- 유일 제약 (contest_id, player_id)가 동시에 온 두 번째 요청을 막는다.
+  insert into public.qz_attempts (contest_id, player_id, started_at)
+  values (p_contest_id, v_uid, now())
+  on conflict (contest_id, player_id) do nothing
+  returning id into v_id;
+
+  if v_id is null then
+    select id, submitted_at into v_id, v_submitted
+      from public.qz_attempts where contest_id = p_contest_id and player_id = v_uid;
+    if v_submitted is not null then
+      raise exception '막힘: 이미 응시함(한 대회에 한 번만 응시할 수 있음)';
+    end if;
+    return v_id;
+  end if;
+
+  -- 문항 순서와 문항별 선택지 순서를 섞어 저장한다(결정 3, 2.2절 7번).
+  -- choice_order[k] = 보이는 k번째 자리에 놓을 원래 선택지 번호. lateral이 q를 참조해 문항마다 따로 섞는다.
+  insert into public.qz_attempt_items (attempt_id, question_id, position, choice_order)
+  select v_id, q.id, (row_number() over (order by random()))::smallint, s.ord
+    from public.qz_questions q
+   cross join lateral (
+     select array_agg(n::smallint order by random()) as ord
+       from generate_series(1, 4) as n
+      where q.id is not null
+   ) s
+   where q.contest_id = p_contest_id and q.approved;
+
+  return v_id;
+end
+$function$
+;
+CREATE OR REPLACE FUNCTION public.qz_submit_attempt(p_attempt_id uuid, p_answers jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_a public.qz_attempts;
+  v_key text;
+  v_val jsonb;
+  v_late boolean;
+  v_score int;
+begin
+  v_a := public.qz_assert_own_open_attempt(p_attempt_id);
+
+  if p_answers is not null and jsonb_typeof(p_answers) <> 'object' then
+    raise exception '막힘: 답안 형식이 틀림';
+  end if;
+  for v_key, v_val in select key, value from jsonb_each(coalesce(p_answers, '{}'::jsonb)) loop
+    if not exists (select 1 from public.qz_attempt_items
+                    where attempt_id = p_attempt_id and question_id::text = v_key) then
+      raise exception '막힘: 이 응시에 없는 문항임';
+    end if;
+    if jsonb_typeof(v_val) <> 'number' or v_val::text not in ('1', '2', '3', '4') then
+      raise exception '막힘: 답은 선택지 번호 1~4 가운데 하나여야 함';
+    end if;
+    insert into public.qz_responses (attempt_id, question_id, choice)
+    values (p_attempt_id, v_key::uuid, v_val::text::smallint)
+    on conflict (attempt_id, question_id) do update set choice = excluded.choice;
+  end loop;
+
+  -- 제한 시간 5분은 모든 응시자에게 같다(2.2절 5번). 판정은 서버 시각 now()로만 한다.
+  v_late := now() - v_a.started_at > interval '5 minutes';
+  if v_late then
+    v_score := 0;
+  else
+    select count(*) into v_score
+      from public.qz_responses r
+      join public.qz_questions q on q.id = r.question_id
+     where r.attempt_id = p_attempt_id and r.choice = q.correct_choice;
+  end if;
+
+  update public.qz_attempts
+     set submitted_at = now(), is_late = v_late, score = v_score
+   where id = p_attempt_id;
+
+  return jsonb_build_object(
+    'score', v_score,
+    'is_late', v_late,
+    'elapsed', floor(extract(epoch from now() - v_a.started_at))::int
+  );
+end
 $function$
 ;
 CREATE OR REPLACE FUNCTION public.qz_update_question(p_question_id uuid, p_body text, p_choices text[], p_correct_choice integer, p_criterion text, p_evidence text, p_evidence_source text)
@@ -529,16 +763,23 @@ $function$
 -- 함수 실행 권한(has_function_privilege 조회 결과, t = 실행 가능)
 -- qz_add_question(uuid,text,text[],integer,text,text,text,text): anon=f, authenticated=t
 -- qz_approve_question(uuid): anon=f, authenticated=t
+-- qz_assert_own_open_attempt(uuid): anon=f, authenticated=f
 -- qz_assert_own_open_contest(uuid): anon=f, authenticated=f
+-- qz_attempt_list(uuid): anon=f, authenticated=t
+-- qz_attempt_questions(uuid): anon=f, authenticated=t
 -- qz_check_approval(): anon=f, authenticated=f
 -- qz_create_contest(text,timestamp with time zone,timestamp with time zone): anon=f, authenticated=t
 -- qz_create_profile(text,text): anon=f, authenticated=t
 -- qz_leaderboard(uuid): anon=t, authenticated=t
 -- qz_lock_after_start(): anon=f, authenticated=f
 -- qz_lock_submitted(): anon=f, authenticated=f
+-- qz_record_leave(uuid): anon=f, authenticated=t
 -- qz_reveal_at(timestamp with time zone): anon=f, authenticated=f
+-- qz_save_response(uuid,uuid,integer): anon=f, authenticated=t
 -- qz_save_source(uuid,text): anon=f, authenticated=t
 -- qz_setter_questions(uuid): anon=f, authenticated=t
+-- qz_start_attempt(uuid): anon=f, authenticated=t
+-- qz_submit_attempt(uuid,jsonb): anon=f, authenticated=t
 -- qz_update_question(uuid,text,text[],integer,text,text,text): anon=f, authenticated=t
 
 ------------------------------------------------------------
