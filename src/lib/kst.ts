@@ -61,3 +61,8 @@ export function contestStatus(startsAt: string, endsAt: string, nowMs: number = 
 export function hasStarted(startsAt: string, nowMs: number = Date.now()): boolean {
   return nowMs >= Date.parse(startsAt);
 }
+
+/** 그 시각부터 지금(서버 시각)까지 지난 밀리초. 응시 화면의 남은 시간 표시용이며, 지각 판정은 DB 함수가 now()로 한다. */
+export function msSince(iso: string, nowMs: number = Date.now()): number {
+  return nowMs - Date.parse(iso);
+}

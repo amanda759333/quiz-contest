@@ -2,12 +2,14 @@
 // 대회 화면(DESIGN S4). 첫 화면의 contest-link로 연다.
 // 로그인하지 않은 외부인도 열 수 있다(공고 2.1절). 시작 시각과 종료 시각을 보인다(2.2절 3번).
 import { Suspense } from "react";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth";
 import { contestStatus, formatKst, hasStarted } from "@/lib/kst";
 import SetterPanel from "./SetterPanel";
+import StartAttemptButton from "./StartAttemptButton";
 import type { SetterQuestion } from "./types";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -45,6 +47,98 @@ async function ContestDetail({ params }: { params: Promise<{ id: string }> }) {
         <dd>{contestStatus(contest.starts_at, contest.ends_at)}</dd>
       </dl>
       <SetterArea contest={contest} />
+      <PlayerArea contest={contest} />
+    </section>
+  );
+}
+
+// 응시 영역(공고 2.2절 4번, 2.6.6항). 응시자에게만 그린다.
+// 출제자 영역과 함께 그려지는 일이 없으므로 result가 한 화면에 2개가 되지 않는다.
+// - 응시가 없으면 start-attempt
+// - 내지 않은 응시가 있으면 표지 없는 「이어 풀기」(제한 시간이나 종료 시각이 지나도 같다)
+// - 낸 응시가 있으면 응시 화면 링크만(다시 응시할 수 없다)
+async function PlayerArea({ contest }: { contest: Contest }) {
+  const { user, profile } = await getCurrentUser();
+  if (!user) {
+    return (
+      <p>
+        응시하려면 <Link href="/login">로그인</Link>하세요.
+      </p>
+    );
+  }
+  if (profile?.role !== "player") return null;
+
+  const supabase = await createClient();
+  const { data: attempt } = await supabase
+    .from("qz_attempts")
+    .select("id, submitted_at, is_late, score")
+    .eq("contest_id", contest.id)
+    .eq("player_id", user.id)
+    .maybeSingle<{ id: string; submitted_at: string | null; is_late: boolean | null; score: number | null }>();
+
+  const attemptHref = `/contests/${contest.id}/attempt`;
+  return (
+    <section className="player-area">
+      <h3>응시</h3>
+      {!attempt ? (
+        <StartAttemptButton contestId={contest.id} />
+      ) : attempt.submitted_at === null ? (
+        <p>
+          시작한 응시가 있습니다. <Link href={attemptHref}>이어 풀기</Link>
+        </p>
+      ) : (
+        <p>
+          이미 답안을 냈습니다({attempt.is_late ? "지각 제출, 0점" : `점수 ${attempt.score}점`}). 한 대회에는 한 번만
+          응시할 수 있습니다. <Link href={attemptHref}>응시 화면 보기</Link>
+        </p>
+      )}
+    </section>
+  );
+}
+
+// 출제자의 응시 목록(공고 2.2절 8번, 2.6.6항 leave-count). qz_attempt_list는 그 대회의 출제자에게만 행을 준다.
+async function AttemptList({ contestId }: { contestId: string }) {
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("qz_attempt_list", { p_contest_id: contestId });
+  const rows = (data ?? []) as {
+    attempt_id: string;
+    display_name: string;
+    started_at: string;
+    submitted_at: string | null;
+    is_late: boolean | null;
+    score: number | null;
+    leave_count: number;
+  }[];
+
+  return (
+    <section>
+      <h3>응시 목록</h3>
+      {rows.length === 0 ? (
+        <p>아직 응시가 없습니다.</p>
+      ) : (
+        <table className="attempt-list">
+          <thead>
+            <tr>
+              <th>응시자</th>
+              <th>시작 시각</th>
+              <th>제출</th>
+              <th>점수</th>
+              <th>화면을 벗어난 횟수</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((a) => (
+              <tr key={a.attempt_id}>
+                <td>{a.display_name}</td>
+                <td>{formatKst(a.started_at)}</td>
+                <td>{a.submitted_at === null ? "아직 안 냄" : a.is_late ? "지각 제출" : "제출"}</td>
+                <td>{a.score ?? "-"}</td>
+                <td data-testid="leave-count">{a.leave_count}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </section>
   );
 }
@@ -79,11 +173,14 @@ async function SetterArea({ contest }: { contest: Contest }) {
   }));
 
   return (
-    <SetterPanel
-      contestId={contest.id}
-      initialSource={source?.source_text ?? ""}
-      initialQuestions={initialQuestions}
-      locked={hasStarted(contest.starts_at)}
-    />
+    <>
+      <SetterPanel
+        contestId={contest.id}
+        initialSource={source?.source_text ?? ""}
+        initialQuestions={initialQuestions}
+        locked={hasStarted(contest.starts_at)}
+      />
+      <AttemptList contestId={contest.id} />
+    </>
   );
 }

@@ -115,3 +115,56 @@ body {
 .draft-card button {
   margin-right: 8px;
 }
+
+.attempt-list {
+  border-collapse: collapse;
+  margin-top: 8px;
+}
+
+.attempt-list th,
+.attempt-list td {
+  border: 1px solid #ccc;
+  padding: 4px 8px;
+  text-align: left;
+}
+
+.attempt-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 720px;
+}
+
+.attempt-question {
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  padding: 12px;
+}
+
+.attempt-question .choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.attempt-question .choice {
+  text-align: left;
+  padding: 6px 10px;
+  border: 1px solid #aaa;
+  border-radius: 4px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.attempt-question .choice::before {
+  content: "○ ";
+}
+
+.attempt-question .choice[aria-checked="true"] {
+  border-color: #1a5fb4;
+  background: #e8f0fb;
+}
+
+.attempt-question .choice[aria-checked="true"]::before {
+  content: "● ";
+}
