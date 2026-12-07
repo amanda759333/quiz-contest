@@ -1,13 +1,14 @@
 -- 작성일시: 2026-12-05 03:39 (KST)
 -- 2026-12-05 내보냄. 마감 전에 다시 내보내 갱신할 것
 -- 2026-12-07 다시 내보냄(qz_create_profile 함수 추가 반영)
+-- 2026-12-07 다시 내보냄(qz_create_contest 함수 추가 반영)
 --
 -- 공고 2.7.2항: 현재 테이블, 제약, 정책을 Supabase MCP(execute_sql)로 실제 DB에서 조회해 내보낸 것이다.
 -- 프로젝트: rxgvvyqnjjlfvzufwose, 스키마: public, 대상: 이름이 qz_로 시작하는 테이블만(tf_ 테이블은 넣지 않음)
 -- 조회에 쓴 카탈로그: pg_attribute, pg_attrdef, pg_constraint(pg_get_constraintdef), pg_indexes,
 --   pg_class.relrowsecurity, information_schema.role_table_grants, pg_policies,
 --   pg_proc(pg_get_functiondef, has_function_privilege), pg_trigger(pg_get_triggerdef)
--- 조회 시점의 개수: qz_ 테이블 7개, qz_ 정책 6개, qz_ 함수 7개
+-- 조회 시점의 개수: qz_ 테이블 7개, qz_ 정책 6개, qz_ 함수 8개
 
 ------------------------------------------------------------
 -- 1. 테이블과 제약
@@ -222,6 +223,51 @@ begin
   return new;
 end $function$
 ;
+CREATE OR REPLACE FUNCTION public.qz_create_contest(p_title text, p_starts_at timestamp with time zone, p_ends_at timestamp with time zone)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := (select auth.uid());
+  v_role text;
+  v_id uuid;
+begin
+  if v_uid is null then
+    raise exception '막힘: 로그인해야 함';
+  end if;
+
+  select role into v_role from public.qz_profiles where user_id = v_uid;
+  if v_role is distinct from 'setter' then
+    raise exception '막힘: 출제자만 대회를 개최할 수 있음';
+  end if;
+
+  if length(btrim(coalesce(p_title, ''))) = 0 then
+    raise exception '막힘: 대회 이름을 적어야 함';
+  end if;
+
+  if p_starts_at is null or p_ends_at is null then
+    raise exception '막힘: 시작 시각과 종료 시각을 모두 정해야 함';
+  end if;
+
+  if p_starts_at <= now() then
+    raise exception '막힘: 시작 시각은 지금 이후여야 함';
+  end if;
+
+  if p_ends_at - p_starts_at < interval '6 minutes'
+     or p_ends_at - p_starts_at > interval '24 hours' then
+    raise exception '막힘: 대회 길이는 6분 이상 24시간 이하여야 함';
+  end if;
+
+  insert into public.qz_contests (setter_id, title, starts_at, ends_at)
+  values (v_uid, btrim(p_title), p_starts_at, p_ends_at)
+  returning id into v_id;
+
+  return v_id;
+end
+$function$
+;
 CREATE OR REPLACE FUNCTION public.qz_create_profile(p_role text, p_display_name text)
  RETURNS void
  LANGUAGE plpgsql
@@ -335,6 +381,7 @@ $function$
 
 -- 함수 실행 권한(has_function_privilege 조회 결과, t = 실행 가능)
 -- qz_check_approval(): anon=f, authenticated=f
+-- qz_create_contest(text,timestamp with time zone,timestamp with time zone): anon=f, authenticated=t
 -- qz_create_profile(text,text): anon=f, authenticated=t
 -- qz_leaderboard(uuid): anon=t, authenticated=t
 -- qz_lock_after_start(): anon=f, authenticated=f
