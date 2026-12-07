@@ -531,3 +531,7 @@ erDiagram
 - 위 결정마다 「막혔는지」는 publishable 키로 REST·RPC에 직접 보낸 요청과 그 응답으로 확인한다. 시험 항목은 `docs/TEST-PLAN.md`에 적는다.
 - `db/schema.sql`은 마이그레이션을 적용한 뒤 Supabase MCP로 내보내 만든다(2.7.2항).
 - 2.7.3항 목록에 더한 테이블과 열(`qz_contest_sources`, `qz_attempt_items`, `criterion`, `evidence`, `evidence_source`, `origin`, `is_late`, `leave_count`, `created_at`, `updated_at`)을 `README.md`에 적는다(2.7.2항, 4.2절 2번).
+
+## 5. 공고 밖 판단
+
+- 승인한 문항의 본문을 고치면 `approved`가 `false`로 돌아간다(다시 초안이 된다). 공고에 이 경우를 다룬 문장이 없다. 공고 2.2절 2번 「출제자가 승인한 문항만 대회에서 사용함」과 「모두 초안으로 시작하고 승인 과정을 거쳐야 함」에서 끌어낸 판단이다. 채점 프로그램은 승인한 뒤 문항을 고치지 않으므로 채점에는 영향이 없다.
