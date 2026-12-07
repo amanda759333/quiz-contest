@@ -10,7 +10,7 @@
 
 | 항목 | 값 |
 |---|---|
-| 배포 주소 | 마감 전 채움 |
+| 배포 주소 | https://quiz-contest-six.vercel.app |
 | 저장소 주소 | https://github.com/amanda759333/quiz-contest (`git remote -v`의 `origin`) |
 | 제출자 | 1917 권정원 |
 
