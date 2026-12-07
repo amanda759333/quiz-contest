@@ -43,3 +43,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Playwright MCP 기록(증거로 쓸 것은 report/로 옮겨 커밋)
+/.playwright-mcp/
