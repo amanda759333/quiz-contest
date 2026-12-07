@@ -1022,6 +1022,30 @@ done
 - **통과**: 두 경우 모두 찾은 수가 `0`이다. 응답 목록과 찾은 결과를 원문으로 저장한다.
 - **근거**: 2.3절 1번, 2.7.1항 「접근 제한은」 불릿(서버가 필요한 데이터만 보냄), 설계 결정 2 5번
 
+#### S-17. 로그인한 응시자 계정으로 `qz_questions`와 `correct_choice`를 가져올 수 있는지(가져와지면 안 됨)
+
+- **무엇을**: 앱에 응시자 계정으로 로그인한 브라우저에서 `qz_questions`와 그 `correct_choice` 열을 직접 요청해도 받을 수 없는지
+- **하는 시점**: 로그인을 만든 직후
+- **어떻게**
+  1. 앱에 응시자 계정으로 로그인한다. 비밀번호는 브라우저에만 넣는다. 클로드에게 주지 않는다.
+  2. 같은 탭에서 브라우저 개발자 도구 콘솔을 연다.
+  3. 콘솔에서 `fetch`로 아래 두 요청을 보내고, 각 응답의 상태 코드와 본문을 출력한다.
+     ```js
+     const URL = 'https://rxgvvyqnjjlfvzufwose.supabase.co';
+     const KEY = '<publishable 키>';   // 콘솔에서 직접 넣는다. 파일에 적지 않는다
+     const TOKEN = '<로그인한 응시자의 access_token>';   // 꺼내는 방법은 로그인을 만든 뒤 채움
+     for (const q of ['select=*', 'select=correct_choice']) {
+       const r = await fetch(`${URL}/rest/v1/qz_questions?${q}`, {
+         headers: { apikey: KEY, Authorization: `Bearer ${TOKEN}` },
+       });
+       console.log(q, r.status, await r.text());
+     }
+     ```
+- **통과**: 두 요청 모두 권한 오류(`42501 permission denied for table qz_questions`)가 나거나, 본문이 `[]`이다. 어느 응답에도 `correct_choice` 값이 없다.
+- **증거**: 콘솔 화면 캡처. 공고 3.3절 5번 나.가 증거로 인정하는 것에 「브라우저 개발자 도구의 콘솔 화면」이 있다. 캡처에 access_token이 보이면 가리고 찍는다.
+- **근거**: 2.3절 1번 「정답 공개 시각은 대회의 종료 시각에 제한 시간을 더한 시각이며, 그 전에는 그 대회의 출제자 말고는 누구도 정답을 볼 수 없음」
+- **같은 시험**: S-15(같은 내용을 Git Bash `rest` 도우미로 보냄), H-02. `report/evidence-01-rls.md` ⑤의 「아직 하지 않은 것」을 이 시험으로 채운다.
+
 ### 4.1 16항목과 앞 장 시험의 대응
 
 | 항목 | 12/04 더함 | 앞 장의 같은 시험 |
@@ -1042,3 +1066,4 @@ done
 | S-14 | 2.6.1항 | — |
 | S-15 | | H-01, H-02 |
 | S-16 | | — |
+| S-17 | | S-15, H-02 |
