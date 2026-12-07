@@ -36,13 +36,19 @@
 
 - **2.7.3항 테이블·열 이름을 바꾼 곳**: 바꾼 것 없음.
 - **더한 테이블과 열**: 2026-12-05에 Supabase 프로젝트 `rxgvvyqnjjlfvzufwose`에 적용했다(마이그레이션 `20261204183510_qz_init`). 아래 목록은 실제 DB에서 내보낸 `db/schema.sql`에 있는 것 가운데 2.7.3항 목록에 없는 것이다.
-  - 더한 테이블 `qz_contest_sources`: `contest_id`, `source_text`, `updated_at`
-  - 더한 테이블 `qz_attempt_items`: `attempt_id`, `question_id`, `position`, `choice_order`
-  - `qz_profiles`에 더한 열: `created_at`
-  - `qz_contests`에 더한 열: `created_at`
-  - `qz_questions`에 더한 열: `criterion`, `evidence`, `evidence_source`, `origin`, `created_at`
-  - `qz_attempts`에 더한 열: `is_late`, `leave_count`
-  - `qz_responses`에 더한 열: 없음
+
+  `db/schema.sql`의 `create table` 7개를 파일에 적힌 순서대로 옮겼다. 열 이름도 파일 순서대로다. **굵게** 적은 것이 2.7.3항 목록에 없어서 더한 것이다.
+
+  | 테이블 | 열 | `db/schema.sql` 줄 |
+  |---|---|---|
+  | `qz_profiles` | `user_id`, `display_name`, `role`, **`created_at`** | 15–24 |
+  | `qz_contests` | `id`, `setter_id`, `title`, `starts_at`, `ends_at`, **`created_at`** | 26–37 |
+  | **`qz_contest_sources`**(더한 테이블) | `contest_id`, `source_text`, `updated_at` | 39–45 |
+  | `qz_questions` | `id`, `contest_id`, `body`, `choices`, `correct_choice`, `approved`, **`criterion`**, **`evidence`**, **`evidence_source`**, **`origin`**, **`created_at`** | 47–65 |
+  | `qz_attempts` | `id`, `contest_id`, `player_id`, `started_at`, `submitted_at`, `score`, **`is_late`**, **`leave_count`** | 67–84 |
+  | **`qz_attempt_items`**(더한 테이블) | `attempt_id`, `question_id`, `position`(파일에는 `"position"`으로 적힘), `choice_order` | 86–97 |
+  | `qz_responses` | `attempt_id`, `question_id`, `choice`(더한 열 없음) | 99–106 |
+
 - **실제 DB에서 내보낸 구조**: `db/schema.sql`
 
 ## 앱 화면의 구성
