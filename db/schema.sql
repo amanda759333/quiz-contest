@@ -2,13 +2,14 @@
 -- 2026-12-05 내보냄. 마감 전에 다시 내보내 갱신할 것
 -- 2026-12-07 다시 내보냄(qz_create_profile 함수 추가 반영)
 -- 2026-12-07 다시 내보냄(qz_create_contest 함수 추가 반영)
+-- 2026-12-07 다시 내보냄(자료·문항·승인 함수 5개 추가 반영)
 --
 -- 공고 2.7.2항: 현재 테이블, 제약, 정책을 Supabase MCP(execute_sql)로 실제 DB에서 조회해 내보낸 것이다.
 -- 프로젝트: rxgvvyqnjjlfvzufwose, 스키마: public, 대상: 이름이 qz_로 시작하는 테이블만(tf_ 테이블은 넣지 않음)
 -- 조회에 쓴 카탈로그: pg_attribute, pg_attrdef, pg_constraint(pg_get_constraintdef), pg_indexes,
 --   pg_class.relrowsecurity, information_schema.role_table_grants, pg_policies,
 --   pg_proc(pg_get_functiondef, has_function_privilege), pg_trigger(pg_get_triggerdef)
--- 조회 시점의 개수: qz_ 테이블 7개, qz_ 정책 6개, qz_ 함수 8개
+-- 조회 시점의 개수: qz_ 테이블 7개, qz_ 정책 6개, qz_ 함수 13개
 
 ------------------------------------------------------------
 -- 1. 테이블과 제약
@@ -183,6 +184,99 @@ create policy qz_responses_select_own_or_setter on public.qz_responses
 -- 6. 함수(pg_get_functiondef)
 ------------------------------------------------------------
 
+CREATE OR REPLACE FUNCTION public.qz_add_question(p_contest_id uuid, p_body text, p_choices text[], p_correct_choice integer, p_criterion text, p_evidence text, p_evidence_source text, p_origin text DEFAULT 'manual'::text)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_id uuid;
+begin
+  perform public.qz_assert_own_open_contest(p_contest_id);
+  if coalesce(btrim(p_body), '') = '' then
+    raise exception '막힘: 본문을 적어야 함';
+  end if;
+  if p_choices is null or array_ndims(p_choices) <> 1 or array_length(p_choices, 1) <> 4 then
+    raise exception '막힘: 선택지는 4개여야 함';
+  end if;
+  if p_correct_choice is null or p_correct_choice not between 1 and 4 then
+    raise exception '막힘: 정답은 선택지 번호 1~4 가운데 하나여야 함';
+  end if;
+  if p_origin is null or p_origin not in ('manual', 'ai') then
+    raise exception '막힘: 문항의 출처 구분이 틀림';
+  end if;
+
+  insert into public.qz_questions
+    (contest_id, body, choices, correct_choice, criterion, evidence, evidence_source, origin, approved)
+  values (
+    p_contest_id,
+    btrim(p_body),
+    array(select coalesce(btrim(c), '') from unnest(p_choices) with ordinality as u(c, o) order by o),
+    p_correct_choice,
+    nullif(btrim(p_criterion), ''),
+    nullif(btrim(p_evidence), ''),
+    nullif(btrim(p_evidence_source), ''),
+    p_origin,
+    false
+  )
+  returning id into v_id;
+  return v_id;
+end
+$function$
+;
+CREATE OR REPLACE FUNCTION public.qz_approve_question(p_question_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_contest uuid;
+  v_approved boolean;
+begin
+  select contest_id, approved into v_contest, v_approved from public.qz_questions where id = p_question_id;
+  if not found then
+    raise exception '막힘: 문항이 없음';
+  end if;
+  perform public.qz_assert_own_open_contest(v_contest);
+  if v_approved then
+    raise exception '막힘: 이미 승인한 문항임';
+  end if;
+  update public.qz_questions set approved = true where id = p_question_id;
+end
+$function$
+;
+CREATE OR REPLACE FUNCTION public.qz_assert_own_open_contest(p_contest_id uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_uid uuid := (select auth.uid());
+  v_setter uuid;
+  v_starts timestamptz;
+begin
+  if v_uid is null then
+    raise exception '막힘: 로그인해야 함';
+  end if;
+  if not exists (select 1 from public.qz_profiles where user_id = v_uid and role = 'setter') then
+    raise exception '막힘: 출제자만 할 수 있음';
+  end if;
+  select setter_id, starts_at into v_setter, v_starts from public.qz_contests where id = p_contest_id;
+  if not found then
+    raise exception '막힘: 대회가 없음';
+  end if;
+  if v_setter <> v_uid then
+    raise exception '막힘: 자기가 만든 대회만 다룰 수 있음';
+  end if;
+  if v_starts <= now() then
+    raise exception '막힘: 시작한 대회의 문항·자료는 고칠 수 없음';
+  end if;
+end
+$function$
+;
 CREATE OR REPLACE FUNCTION public.qz_check_approval()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -364,6 +458,24 @@ CREATE OR REPLACE FUNCTION public.qz_reveal_at(p_ends_at timestamp with time zon
  SET search_path TO ''
 AS $function$ select p_ends_at + interval '5 minutes' $function$
 ;
+CREATE OR REPLACE FUNCTION public.qz_save_source(p_contest_id uuid, p_source_text text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+begin
+  perform public.qz_assert_own_open_contest(p_contest_id);
+  if coalesce(btrim(p_source_text), '') = '' then
+    raise exception '막힘: 자료를 적어야 함';
+  end if;
+  insert into public.qz_contest_sources (contest_id, source_text)
+  values (p_contest_id, p_source_text)
+  on conflict (contest_id) do update
+    set source_text = excluded.source_text, updated_at = now();
+end
+$function$
+;
 CREATE OR REPLACE FUNCTION public.qz_setter_questions(p_contest_id uuid)
  RETURNS SETOF qz_questions
  LANGUAGE sql
@@ -378,8 +490,46 @@ AS $function$
    order by q.created_at
 $function$
 ;
+CREATE OR REPLACE FUNCTION public.qz_update_question(p_question_id uuid, p_body text, p_choices text[], p_correct_choice integer, p_criterion text, p_evidence text, p_evidence_source text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_contest uuid;
+begin
+  select contest_id into v_contest from public.qz_questions where id = p_question_id;
+  if not found then
+    raise exception '막힘: 문항이 없음';
+  end if;
+  perform public.qz_assert_own_open_contest(v_contest);
+  if coalesce(btrim(p_body), '') = '' then
+    raise exception '막힘: 본문을 적어야 함';
+  end if;
+  if p_choices is null or array_ndims(p_choices) <> 1 or array_length(p_choices, 1) <> 4 then
+    raise exception '막힘: 선택지는 4개여야 함';
+  end if;
+  if p_correct_choice is null or p_correct_choice not between 1 and 4 then
+    raise exception '막힘: 정답은 선택지 번호 1~4 가운데 하나여야 함';
+  end if;
+
+  update public.qz_questions
+     set body = btrim(p_body),
+         choices = array(select coalesce(btrim(c), '') from unnest(p_choices) with ordinality as u(c, o) order by o),
+         correct_choice = p_correct_choice,
+         criterion = nullif(btrim(p_criterion), ''),
+         evidence = nullif(btrim(p_evidence), ''),
+         evidence_source = nullif(btrim(p_evidence_source), '')
+   where id = p_question_id;
+end
+$function$
+;
 
 -- 함수 실행 권한(has_function_privilege 조회 결과, t = 실행 가능)
+-- qz_add_question(uuid,text,text[],integer,text,text,text,text): anon=f, authenticated=t
+-- qz_approve_question(uuid): anon=f, authenticated=t
+-- qz_assert_own_open_contest(uuid): anon=f, authenticated=f
 -- qz_check_approval(): anon=f, authenticated=f
 -- qz_create_contest(text,timestamp with time zone,timestamp with time zone): anon=f, authenticated=t
 -- qz_create_profile(text,text): anon=f, authenticated=t
@@ -387,7 +537,9 @@ $function$
 -- qz_lock_after_start(): anon=f, authenticated=f
 -- qz_lock_submitted(): anon=f, authenticated=f
 -- qz_reveal_at(timestamp with time zone): anon=f, authenticated=f
+-- qz_save_source(uuid,text): anon=f, authenticated=t
 -- qz_setter_questions(uuid): anon=f, authenticated=t
+-- qz_update_question(uuid,text,text[],integer,text,text,text): anon=f, authenticated=t
 
 ------------------------------------------------------------
 -- 7. 트리거(pg_get_triggerdef)
