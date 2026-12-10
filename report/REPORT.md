@@ -144,10 +144,10 @@
 | 2026-12-07 19:56 무렵 | 스킬 `testid-check` | 배포 앱(`build-sha` `209d053`)의 로그인 없이 열리는 6개 화면에서 2.6.11항 점검 코드 ②줄 「공고에 없는 이름 0개: 없음」 | 받아들임 | Playwright MCP `browser_evaluate`로 점검 코드를 그대로 실행하고 `browser_console_messages`로 받은 출력 원문(4장 4.1의 대화 화면) |
 | 2026-12-07 20:10 무렵 | 스킬 `evidence-record` | 「막았다」 보고에는 보낸 요청과 응답 원문을, 터미널 출력에는 같은 터미널의 `git log -1 --oneline`을 함께 남길 것. 키·토큰 값은 지울 것 | 받아들임 | `report/evidence-05-security.md` 원문 맨 위의 `git log -1 --oneline` 출력과 「(publishable 키)」로 가린 요청 |
 | 2026-12-07 20:10 무렵 | 스킬 `evidence-record` | 증거 파일을 `report/evidence/YYYYMMDD-HHMM-짧은이름.md`에 둘 것(스킬 4절) | 받아들이지 않음 | 작성자가 파일 경로를 `report/evidence-05-security.md`로 정해 요청했으므로 작성자의 지시를 따랐다 |
-| (작성자가 채움) | 서브에이전트 `security-reviewer` | (작성자가 채움) | (작성자가 채움) | (작성자가 채움: 직접 실행한 명령·요청과 출력, 커밋) |
-| (작성자가 채움) | 서브에이전트 `spec-reviewer` | (작성자가 채움) | (작성자가 채움) | (작성자가 채움) |
+| 2026-12-10 | 서브에이전트 `security-reviewer` | 정적 검토에서 명백한 악용 구멍은 못 찾음. 실제 조치 1건 B-1(`.env.local`의 OpenRouter 키가 git 이력에 있는지)과, 외부인·로그인 세션용 재현 요청 A-1~A-16을 제시 | 받아들임(직접 확인한 범위). 토큰이 필요한 A-2~A-15는 이 터미널에 로그인 세션이 없어 **확인하지 않음** | B-1: `git ls-files` 결과를 `grep -i env` 하니 `.env.example`만, `git log --all --full-history -- .env.local`은 출력 없음 → 키 미커밋(유출 없음).<br>A-1(외부인): `GET /rest/v1/qz_questions?select=correct_choice` → `401` `42501 permission denied for table qz_questions`.<br>A-16(외부인): `POST /rest/v1/rpc/qz_leaderboard`(대회 `70c6647e…`) → `200` `[{"rank":1,"display_name":"응시자2","score":0,"elapsed":8}]`(이메일 없음) |
+| 2026-12-10 | 서브에이전트 `spec-reviewer` | 핵심 점검(표지 45개, 2.7.3항 이름·qz_·role, 서버 시각, 5분, 6~24시간, 5~20개, 정답 공개, correct_choice 비공개, 순위표 이메일, 비밀 키)은 모두 합치. 하드 지적 2건: PRD.md:5 「6건」, PLAN.md:2 수정 이력 주석 | PLAN.md:2 **받아들임(고침)**; PRD.md:5 **받아들이지 않음** | PLAN.md:2: `sed -n '1,3p' docs/PLAN.md`로 그 줄 확인 → 고치기 전 커밋 `773c973`, 고친 커밋 `c69682c`(증거 `report/evidence/20261210-1121-plan-수정이력주석.md`).<br>PRD.md:5: `pdftotext`로 공고 PDF 머리말 추출 `2026-12-04 : (6).   11/27` → 머리말이 "(6)"이라 PRD가 공고 머리말을 그대로 옮긴 것이 맞음(실제 「더함」 태그 7곳은 공고 자체의 불일치) |
 
-- 이 대화(2026-12-07~08)에서는 `security-reviewer`와 `spec-reviewer`를 부르지 않았다. 다른 세션에서 부른 적이 있으면 작성자가 그 기록을 위 표에 더한다.
+- 위 두 줄은 2026-12-10 세션에서 두 서브에이전트를 실제로 불러 받은 보고와, 메인 세션이 직접 확인한 결과다. 그 이전 대화(2026-12-07~08)에서는 두 에이전트를 부르지 않았다. 직접 확인하지 못한 지적(로그인 세션이 필요한 재현 요청 A-2~A-15)은 표에 넣지 않았다.
 
 이 장을 정리하면, 서브에이전트는 읽기 도구만 가진 검토자로, 스킬은 되풀이하는 절차로 나누어 맡겼다. 그리고 그 지적은 메인 세션이 직접 실행해 확인한 뒤에만 받아들였다.
 
