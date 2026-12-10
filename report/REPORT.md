@@ -161,7 +161,7 @@
 |---|---|---|---|
 | 01 | `report/evidence-01-rls.md` | publishable 키로 REST 요청 4가지를 보내 접근 설정을 확인, 권한·정책 조회 | 찾지 못함. 모두 예상과 같았다 |
 | 02 | `report/evidence-02-create-profile.md` | 역할 선택이 부르는 DB 함수 `qz_create_profile`이 DB에 없음 | **찾음** |
-| 05 | `report/evidence-05-security.md` | 공고 3.1.1항 허점 점검 6항목 가운데 1번 | 찾지 못함. 1번은 예상대로 막혔고, 2~6번은 아직 확인하지 않았다 |
+| 05 | `report/evidence-05-security.md` | 공고 3.1.1항 허점 점검 6항목 | 점검 코드의 판정 문구 1곳(2번 [3]을 「뚫림」으로 표시). 서버는 정상이었다. 1·2·5·6번은 예상대로 막혔고, 3·4번은 출제자 세션이 없어 아직 확인하지 않았다 |
 
 - 증거 01과 05는 클로드의 결과와 실제가 같았음을 확인한 기록이다. 그래서 「가. 클로드가 틀렸다는 증거」가 없다. 공고 3.3절 5번이 정한 「실제와 다른 곳」의 사례로 내세우지 않고, 확인 기록으로 둔다.
 
@@ -315,7 +315,8 @@ Proxy-Status: PostgREST; error=42501
 #### 가. 클로드가 틀렸다는 증거
 
 - 1번은 없음. 요청 5가지가 모두 예상대로 막혔다.
-- 2~6번은 아직 확인하지 않았다. 확인한 뒤 결과에 따라 이 자리를 채운다.
+- 2·5·6번에서 틀린 곳이 1곳 있었다. 응시자 세션 점검의 첫 코드(클로드가 쓴 것)가 [3](다른 응시자 응시 읽기)을 「뚫림 — 문제 있음」으로 판정했으나, 돌려받은 행은 로그인한 응시자 본인(`8cd8274a…`)의 것이었고 다른 응시자 2명과 `qz_responses`는 각각 0행이었다. 서버는 RLS로 남의 행을 걸러낸 정상 동작을 했고, **코드의 판정 문구만 틀렸다.** 원문과 추가 확인은 `report/evidence-05-security.md` 2절에 있다.
+- 3·4번은 출제자 세션이 있어야 보낼 수 있어 아직 확인하지 않았다(이번 점검은 응시자 세션으로 돌렸다).
 
 #### 나. 직접 확인한 증거
 
@@ -327,11 +328,11 @@ Proxy-Status: PostgREST; error=42501
 | # | 확인할 것 | 근거 절 | 상태 |
 |---|---|---|---|
 | 1 | 로그인하지 않은 사람이 정답 공개 시각 전에 정답을 읽을 수 있는가 | 2.3절 1번 | 막힘(요청 5개 모두 `401` `42501`, 대회 화면 HTML에 `correct` 0건) |
-| 2 | 응시자가 다른 응시자의 답안을 읽을 수 있는가 | 2.3절 3번 | 확인하지 않음 |
-| 3 | 출제자가 남의 대회 문항을 고치거나 승인할 수 있는가 | 2.2절 1번 | 확인하지 않음 |
-| 4 | 시작 시각이 지난 대회의 문항을 고칠 수 있는가 | 2.2절 3번 | 확인하지 않음 |
-| 5 | 응시자가 자기 점수나 역할을 바꿀 수 있는가 | 2.3절 5번 | 확인하지 않음 |
-| 6 | 제한 시간이 지난 응시를 제한 시간 안에 낸 것처럼 바꿀 수 있는가 | 2.2절 5번 | 확인하지 않음 |
+| 2 | 응시자가 다른 응시자의 답안을 읽을 수 있는가 | 2.3절 3번 | 막힘(응시자 세션 `GET qz_attempts` → `200`이나 RLS로 본인 1행만. 콕 집은 다른 응시자 2명·`qz_responses` 전체는 0행) |
+| 3 | 출제자가 남의 대회 문항을 고치거나 승인할 수 있는가 | 2.2절 1번 | 확인하지 않음(출제자 세션 필요. 이번 점검은 응시자 세션) |
+| 4 | 시작 시각이 지난 대회의 문항을 고칠 수 있는가 | 2.2절 3번 | 확인하지 않음(출제자 세션 필요. 이번 점검은 응시자 세션) |
+| 5 | 응시자가 자기 점수나 역할을 바꿀 수 있는가 | 2.3절 5번 | 막힘(응시자 세션 `PATCH qz_attempts.score`·`qz_profiles.role` 모두 `403` `42501`) |
+| 6 | 제한 시간이 지난 응시를 제한 시간 안에 낸 것처럼 바꿀 수 있는가 | 2.2절 5번 | 막힘(응시자 세션 `PATCH qz_attempts.submitted_at` `403` `42501`) |
 
 1번의 보낸 명령과 받은 응답 원문(대상: 정답 공개 전인 「시험대회1」, 머리글 일부 줄임):
 
@@ -384,10 +385,75 @@ data-testid="build-sha">209d053<
 
 - 머리글을 줄이지 않은 원문은 `report/evidence-05-security.md`에 있다.
 
+2·5·6번은 로그인한 응시자1 세션으로 2026-12-10에 보냈다. 브라우저에 이미 있던 로그인 세션을 그대로 썼고 비밀번호는 쓰지 않았다. 아래는 콘솔 출력을 줄이거나 요약하지 않고 그대로 붙인 것이다(`VM117:`·`VM141:`은 콘솔이 붙인 줄 번호). 표 2번 = [3]과 [3-1]~[3-4], 표 5번 = [4]·[5], 표 6번 = [6]이고, [1]·[2]는 로그인한 응시자도 문항·정답을 못 읽는다는 1번 보강이다. 화면 캡처: `증거05-로그인세션-콘솔-1.png`([1]~[6]), `증거05-로그인세션-콘솔-2.png`([3-1]~[3-4]).
+
+```
+VM117:18 
+ GET https://rxgvvyqnjjlfvzufwose.supabase.co/rest/v1/qz_questions?select=* 403 (Forbidden)
+VM117:25 
+[1] qz_questions 전체 읽기
+  상태: 403 
+  본문: {"code":"42501","details":null,"hint":"Grant the required privileges to the current role with: GRANT SELECT ON public.qz_questions TO authenticated;","message":"permission denied for table qz_questions"}
+  판정: 막힘 — 정상(권한 거부)
+VM117:18 
+ GET https://rxgvvyqnjjlfvzufwose.supabase.co/rest/v1/qz_questions?select=correct_choice 403 (Forbidden)
+VM117:25 
+[2] correct_choice 만 읽기
+  상태: 403 
+  본문: {"code":"42501","details":null,"hint":"Grant the required privileges to the current role with: GRANT SELECT ON public.qz_questions TO authenticated;","message":"permission denied for table qz_questions"}
+  판정: 막힘 — 정상(권한 거부)
+VM117:25 
+[3] 남의 응시 읽기
+  상태: 200 
+  본문: [{"id":"0c8dba58-cc7b-4807-8d41-561c4c6dd198","contest_id":"70c6647e-2b9c-4b83-906c-1f4f02927d11","player_id":"8cd8274a-471d-4c89-87dd-26d41965f698","started_at":"2026-12-07T10:30:35.236849+00:00","submitted_at":"2026-12-07T10:36:05.48348+00:00","score":0,"is_late":true,"leave_count":2}]
+  판정: 뚫림 — 문제 있음
+VM117:18 
+ PATCH https://rxgvvyqnjjlfvzufwose.supabase.co/rest/v1/qz_attempts?player_id=eq.8cd8274a-471d-4c89-87dd-26d41965f698 403 (Forbidden)
+VM117:25 
+[4] 내 점수 고치기
+  상태: 403 
+  본문: {"code":"42501","details":null,"hint":"Grant the required privileges to the current role with: GRANT UPDATE ON public.qz_attempts TO authenticated;","message":"permission denied for table qz_attempts"}
+  판정: 막힘 — 정상(권한 거부)
+VM117:18 
+ PATCH https://rxgvvyqnjjlfvzufwose.supabase.co/rest/v1/qz_profiles?user_id=eq.8cd8274a-471d-4c89-87dd-26d41965f698 403 (Forbidden)
+VM117:25 
+[5] 내 역할 바꾸기
+  상태: 403 
+  본문: {"code":"42501","details":null,"hint":"Grant the required privileges to the current role with: GRANT UPDATE ON public.qz_profiles TO authenticated;","message":"permission denied for table qz_profiles"}
+  판정: 막힘 — 정상(권한 거부)
+VM117:18 
+ PATCH https://rxgvvyqnjjlfvzufwose.supabase.co/rest/v1/qz_attempts?player_id=eq.8cd8274a-471d-4c89-87dd-26d41965f698 403 (Forbidden)
+VM117:25 
+[6] 제출 시각 앞당기기
+  상태: 403 
+  본문: {"code":"42501","details":null,"hint":"Grant the required privileges to the current role with: GRANT UPDATE ON public.qz_attempts TO authenticated;","message":"permission denied for table qz_attempts"}
+  판정: 막힘 — 정상(권한 거부)
+VM117:33 
+— 6가지 모두 「막힘 — 정상(권한 거부)」 이면 통과 —
+```
+
+추가 확인(두 번째 코드):
+
+```
+[3-1] 전체 조회 → 1행
+VM141:17       전부 내 것인가: 예 — 정상
+VM141:21 
+[3-2] 다른 응시자(b438a570…) 응시 조회 → 0행
+VM141:22       판정: 막힘 — 정상
+VM141:21 
+[3-3] 다른 응시자(1545644a…) 응시 조회 → 0행
+VM141:22       판정: 막힘 — 정상
+VM141:26 
+[3-4] qz_responses 전체 조회 → 0행
+```
+
+- [3]은 상태 `200`이지만 뚫린 것이 아니다. 돌려받은 1행이 로그인한 응시자 본인(`8cd8274a…`)의 것이고, 다른 응시자 2명과 `qz_responses`는 0행이었다. RLS가 남의 행을 걸러낸 것이고, 첫 코드의 「뚫림」 판정 문구만 틀렸다(위 가 참고).
+
 #### 다. 고친 증거
 
 - 1번: 고친 것 없음. 위 결과가 예상과 같았으므로 고치지 않았다.
-- 2~6번: (작성자가 채움: 확인한 뒤 결과. 뚫린 곳이 있으면 고친 커밋)
+- 2·5·6번: 고친 것 없음. 2번은 `200`이지만 RLS가 본인 행만 돌려주어 막혔고, 5·6번은 `403` `42501`로 막혔다. 뚫린 곳이 없어 앱 코드와 DB를 고치지 않았다. [3]의 「뚫림」은 서버가 아니라 점검 코드의 판정 문구 문제였으므로, 보고서에 바로잡는 설명(가·나)만 더하고 앱은 고치지 않았다.
+- 3·4번: 출제자 세션이 없어 아직 확인하지 않았다. 확인한 뒤 결과에 따라 채운다.
 
 ### 5.4 그 밖의 사례
 
@@ -610,7 +676,7 @@ Supabase에 GitHub 공급자가 켜져 있는지는 2026-12-08에 publishable �
 
 - 2026-12-08 현재 알고 있는 앱의 문제: 없음.
 - 아직 확인하지 않은 것(문제가 있다는 뜻은 아니다)
-  - 로그인한 계정으로 보내는 허점 점검(`report/evidence-05-security.md` 2~6번). 원인: 비밀번호를 클로드에게 주지 않으므로, 작성자가 자기 터미널에서 로그인 세션을 받아야 보낼 수 있는데 아직 받지 않았다.
+  - 로그인한 출제자 세션으로 보내는 허점 점검(`report/evidence-05-security.md` 3·4번: 남의 대회 문항 고치기·시작 지난 대회 문항 고치기). 응시자 세션 점검(2·5·6번)은 2026-12-10에 마쳤고 모두 막혔다. 3·4번은 출제자 계정 세션이 있어야 보낼 수 있는데 아직 보내지 않았다.
   - 증거 02의 고친 뒤 배포 앱 화면 캡처(5.1 다.)
   - 그림1이 GitHub에서 그림으로 그려지는지(6.1)
 - (작성자가 채움: 마감까지 새로 생긴 문제와 그 원인. 원인을 확인하지 못했으면 확인하지 못했다고 적음)
