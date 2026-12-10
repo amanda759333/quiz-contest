@@ -15,10 +15,10 @@
 | 항목 | 내용 |
 |---|---|
 | 보고서 제목 | 공정한 온라인 퀴즈 대회 웹 앱 개발과 클로드 결과의 검증 |
-| 과목명 | (작성자가 채움: 과목명) |
+| 과목명 | 데이터 과학 미니 프로젝트 |
 | 보고서 번호 | 기말 과제 |
-| 제출 기한 | (작성자가 채움: 공고의 마감 일시) |
-| 제출 일자 | (작성자가 채움: 제출하는 날짜) |
+| 제출 기한 | 2026년 12월 14일 23시 59분 |
+| 제출 일자 | 2026년 12월 14일 |
 | 소속 | (작성자가 채움: 소속) |
 | 학번 | 1917 |
 | 성명 | 권정원 |
@@ -181,25 +181,38 @@
 
 ### 4.3 클로드에게 시켜 Supabase MCP로 접근 설정을 바꾼 대화 화면
 
-그림3은 클로드가 Supabase MCP `apply_migration`으로 DB를 바꾼 대화 화면이다.
+그림3은 클로드에게 시켜 Supabase MCP로 `qz_questions`의 접근 정책을 바꾸었다가 되돌린 대화 화면이다. 작성자가 클로드에게 시험용 정책을 만들었다가 지우고, 그 전후를 모두 조회로 보이라고 요청해 얻었다.
 
-(캡처: 클로드가 Supabase MCP `apply_migration`으로 DB를 바꾼 대화 화면)
+(캡처: 클로드가 Supabase MCP `execute_sql`로 qz_questions의 정책을 만들었다가 지운 대화 화면)
 
 그림3. 클로드에게 시켜 Supabase MCP로 접근 설정을 바꾼 대화 화면
 
-- 세션 이름과 시각: (작성자가 채움: 세션 이름과 시각)
-- 후보: 증거 02를 고칠 때 마이그레이션 `20261207035438_qz_create_profile`을 `apply_migration`으로 적용한 장면(커밋 `3b53f5e`). 이 마이그레이션은 함수를 만들고 실행 권한을 `anon`에게서 거두고 `authenticated`에게만 주었다(`db/schema.sql`의 「qz_create_profile(text,text): anon=f, authenticated=t」).
-- (작성자가 채움: 접근 설정을 바꾼 다른 장면을 고르면 그 내용)
+- 세션 이름과 시각: `qz_questions·qz_attempts 권한 점검`, 2026-12-10 11:30(KST)
+- 쓴 도구: `mcp__supabase__execute_sql`. `apply_migration`을 쓰지 않아 마이그레이션 이력에는 남지 않는다.
+- 바꾼 내용: `create policy tmp_report_evidence_policy on public.qz_questions for select to authenticated using (false);`
+- 되돌린 내용: `drop policy tmp_report_evidence_policy on public.qz_questions;`
+- 표4는 세 시점의 조회 결과다. 같은 스냅샷 쿼리(권한 + 정책 + RLS + md5)를 처음·만든 뒤·지운 뒤에 돌려 비교했다.
 
-이 장을 정리하면, 세 대화 화면은 각각 기능을 시험한 장면(그림1), 접근 설정을 조회한 장면(그림2), 접근 설정을 바꾼 장면(그림3)이다. 실제 캡처와 세션 이름은 작성자가 채운다.
+표4. 접근 설정을 바꾸고 되돌린 세 시점의 조회 결과
+
+| 단계 | RLS | 정책 수 | 정책 | snapshot_md5 |
+|---|---|---|---|---|
+| S0 처음 | true | 0 | (정책 없음) | `5435892aa0afa3ee167c8a30cd83425b` |
+| S1 만든 뒤 | true | 1 | `tmp_report_evidence_policy` [SELECT] to authenticated using=false | `562c469ce8576d76cce05e29a9b3981d` |
+| S2 지운 뒤 | true | 0 | (정책 없음) | `5435892aa0afa3ee167c8a30cd83425b` |
+
+- S2의 md5가 S0과 같다. 그러므로 DB는 처음 상태로 돌아갔고, 그 사실도 조회로 확인했다.
+- 권한(grants)은 세 단계 내내 같았다. `postgres`와 `service_role`만 전체 권한을 가지고, `anon`과 `authenticated`에게는 권한이 없다. 바뀐 것은 정책뿐이다.
+
+이 장을 정리하면, 세 대화 화면은 각각 기능을 시험한 장면(그림1), 접근 설정을 조회한 장면(그림2), 접근 설정을 바꾸었다가 되돌린 장면(그림3)이다.
 
 <div style="page-break-before: always;"></div>
 
 ## 5. 클로드의 결과가 실제와 다른 곳
 
-이 장은 공고 3.3절 5번의 가·나·다 형식으로 증거를 적는다. 증거 파일은 `report/`에 있으며, 아래는 그 파일에서 옮긴 것이다. 표4는 그 증거 파일의 목록이다.
+이 장은 공고 3.3절 5번의 가·나·다 형식으로 증거를 적는다. 증거 파일은 `report/`에 있으며, 아래는 그 파일에서 옮긴 것이다. 표5는 그 증거 파일의 목록이다.
 
-표4. 증거 파일 목록
+표5. 증거 파일 목록
 
 | 증거 | 파일 | 내용 | 실제와 다른 곳을 찾았는가 |
 |---|---|---|---|
@@ -321,9 +334,9 @@
 - 확인한 날짜와 시각: 2026-12-07 10:31(KST). 확인한 커밋: `3139d51`(`git log -1 --oneline` 출력: `3139d51 docs: README DB 구조 절을 db/schema.sql의 테이블 7개·열 전체 표로 다시 적음`)
 - 근거 절: 공고 2.3절 1번 「정답 공개 시각은 대회의 종료 시각에 제한 시간을 더한 시각이며, 그 전에는 그 대회의 출제자 말고는 누구도 정답을 볼 수 없음」, 2.1절 「외부인: 로그인하지 않은 사람이며, 대회 목록, 대회 화면, 순위표만 볼 수 있어야 함」
 
-표5는 증거 01에서 보낸 요청과 그 결과다.
+표6는 증거 01에서 보낸 요청과 그 결과다.
 
-표5. 증거 01의 요청과 결과
+표6. 증거 01의 요청과 결과
 
 | # | 요청 | 예상 | 상태 코드 | 예상과 같았나 |
 |---|---|---|---|---|
@@ -380,9 +393,9 @@ Proxy-Status: PostgREST; error=42501
 - 확인한 날짜와 시각: 2026-12-08 15:01(KST). 확인한 커밋: `209d053`(같은 터미널의 `git log -1 --oneline` 출력). 배포 앱의 `build-sha`도 `209d053`.
 - 쓴 키: publishable 키 1개. secret 키는 쓰지 않았다.
 
-표6은 증거 05의 점검 항목과 그 상태다.
+표7은 증거 05의 점검 항목과 그 상태다.
 
-표6. 증거 05의 점검 항목과 상태
+표7. 증거 05의 점검 항목과 상태
 
 | # | 확인할 것 | 근거 절 | 상태 |
 |---|---|---|---|
@@ -535,89 +548,15 @@ VM141:26
 
 관계의 요점은 다음과 같다. 출제자(`qz_profiles`) 1명이 대회를 여럿 열고, 대회 1개에 자료 0~1개, 문항 여럿, 응시 여럿이 딸린다. 응시 1개는 그 응시에 나온 문항마다 `qz_attempt_items` 1행을 가지며, 답(`qz_responses`)은 이 행을 외래키로 가리킨다. 그래서 그 응시에 나온 문항에만 답을 넣을 수 있다. `qz_attempts`의 UNIQUE `(contest_id, player_id)`가 한 대회에 한 번만 응시하게 한다(공고 2.2절 4번). 이 관계를 그림7의 ER 다이어그램으로 나타냈다.
 
-```mermaid
-erDiagram
-    auth_users {
-        uuid id PK
-    }
-    qz_profiles {
-        uuid user_id PK, FK "auth.users(id)"
-        text display_name "1~40자"
-        text role "setter 또는 player"
-        timestamptz created_at
-    }
-    qz_contests {
-        uuid id PK
-        uuid setter_id FK "qz_profiles(user_id)"
-        text title
-        timestamptz starts_at
-        timestamptz ends_at "길이 6분~24시간"
-        timestamptz created_at
-    }
-    qz_contest_sources {
-        uuid contest_id PK, FK "qz_contests(id)"
-        text source_text
-        timestamptz updated_at
-    }
-    qz_questions {
-        uuid id PK
-        uuid contest_id FK "qz_contests(id)"
-        text body
-        text[] choices "4개"
-        smallint correct_choice "1~4"
-        boolean approved
-        text criterion "NULL 가능"
-        text evidence "NULL 가능"
-        text evidence_source "NULL 가능"
-        text origin "manual 또는 ai"
-        timestamptz created_at
-    }
-    qz_attempts {
-        uuid id PK
-        uuid contest_id FK "qz_contests(id), UNIQUE(contest_id, player_id)"
-        uuid player_id FK "qz_profiles(user_id)"
-        timestamptz started_at
-        timestamptz submitted_at "NULL 가능"
-        integer score "NULL 가능"
-        boolean is_late "NULL 가능"
-        integer leave_count
-    }
-    qz_attempt_items {
-        uuid attempt_id PK, FK "qz_attempts(id)"
-        uuid question_id PK, FK "qz_questions(id)"
-        smallint position "1~20, UNIQUE(attempt_id, position)"
-        smallint[] choice_order "1~4를 섞은 4개"
-    }
-    qz_responses {
-        uuid attempt_id PK, FK "qz_attempt_items(attempt_id, question_id)"
-        uuid question_id PK, FK "qz_attempt_items(attempt_id, question_id)"
-        smallint choice "1~4"
-    }
-
-    auth_users ||--o| qz_profiles : "user_id (삭제 시 함께 삭제)"
-    qz_profiles ||--o{ qz_contests : "setter_id: 출제자가 개최"
-    qz_profiles ||--o{ qz_attempts : "player_id: 응시자가 응시"
-    qz_contests ||--o| qz_contest_sources : "contest_id: 대회의 자료 (삭제 시 함께 삭제)"
-    qz_contests ||--o{ qz_questions : "contest_id: 대회의 문항 (삭제 시 함께 삭제)"
-    qz_contests ||--o{ qz_attempts : "contest_id: 대회의 응시"
-    qz_attempts ||--o{ qz_attempt_items : "attempt_id: 응시마다 섞은 문항 (삭제 시 함께 삭제)"
-    qz_questions ||--o{ qz_attempt_items : "question_id"
-    qz_attempt_items ||--o| qz_responses : "(attempt_id, question_id): 그 자리의 답 (삭제 시 함께 삭제)"
-```
+(그림파일: report/er-diagram.png)
 
 그림7. ER 다이어그램(`timestamptz`는 `timestamp with time zone`의 줄임. `auth_users`는 Supabase Auth의 `auth.users`)
 
-- 그림7이 GitHub에서 그림으로 그려지는지는 아직 확인하지 않았다. 그려진 화면을 넣을 자리가 그림8이다.
-
-(캡처: GitHub에서 그려진 그림7의 ER 다이어그램)
-
-그림8. GitHub에서 그려진 그림7의 ER 다이어그램
-
 ### 6.2 2.7.3항 목록과 다른 곳
 
-표7은 2.7.3항 목록에 더한 열이다.
+표8은 2.7.3항 목록에 더한 열이다.
 
-표7. 2.7.3항 목록에 더한 열
+표8. 2.7.3항 목록에 더한 열
 
 | 테이블 | 더한 열 | 뜻 |
 |---|---|---|
@@ -648,17 +587,24 @@ erDiagram
 
 ### 7.1 설정한 과정
 
-(작성자가 채움: 깃허브에서 OAuth App을 만든 과정, Supabase의 GitHub 공급자에 Client ID·Client Secret을 넣은 과정, 콜백 주소를 넣은 과정)
+깃허브 로그인은 깃허브 쪽 OAuth App과 Supabase 쪽 공급자 설정을 짝지어 쓴다. 설정한 차례는 다음과 같다.
 
-그림9는 깃허브 OAuth App 설정 화면, 그림10은 Supabase 대시보드의 GitHub 공급자 설정 화면이다.
+1. 깃허브에서 OAuth App을 만들고 Client ID와 Client Secret을 받았다. 이 앱의 Client ID는 `Ov23liZnCs4qOMDUjs7t`다.
+2. 그 OAuth App의 Authorization callback URL에 Supabase가 주는 콜백 주소 `https://rxgvvyqnjjlfvzufwose.supabase.co/auth/v1/callback`을 넣었다.
+3. Supabase 대시보드의 Authentication → Providers → GitHub를 켜고, 위의 Client ID와 Client Secret을 넣었다. Client Secret은 대시보드에 직접 입력했고 저장소와 코드에는 넣지 않았다(공고 2.7.1항).
+4. Authentication → URL Configuration의 Redirect URLs에 배포 주소 `https://quiz-contest-six.vercel.app/**`를 넣었다. 앱이 `signInWithOAuth`에 넘기는 `redirectTo`가 이 목록에 맞아야 깃허브 인증 뒤 배포 앱으로 돌아온다.
+
+위 네 가지는 2026-12-10에 Supabase 대시보드 화면에서 다시 확인했다. GitHub 공급자는 켜져 있고(`GitHub enabled`), Client ID는 1번과 같으며, Redirect URLs에는 배포 주소가 들어 있다.
+
+그림8는 깃허브 OAuth App 설정 화면, 그림9은 Supabase 대시보드의 GitHub 공급자 설정 화면이다.
 
 (캡처: 깃허브 OAuth App 설정 화면. Client Secret은 가리고)
 
-그림9. 깃허브 OAuth App 설정 화면(Client Secret은 가림)
+그림8. 깃허브 OAuth App 설정 화면(Client Secret은 가림)
 
 (캡처: Supabase 대시보드의 Authentication → Providers → GitHub 설정 화면. Client Secret은 가리고)
 
-그림10. Supabase 대시보드의 GitHub 공급자 설정 화면(Client Secret은 가림)
+그림9. Supabase 대시보드의 GitHub 공급자 설정 화면(Client Secret은 가림)
 
 앱 쪽 코드는 다음과 같다.
 
@@ -675,19 +621,19 @@ Supabase에 GitHub 공급자가 켜져 있는지는 2026-12-08에 publishable �
 
 ### 7.2 깃허브 계정으로 로그인해 앱을 쓴 화면
 
-그림11부터 그림13까지는 깃허브 계정으로 로그인해 앱을 쓰는 차례를 보인다.
+그림10부터 그림12까지는 깃허브 계정으로 로그인해 앱을 쓰는 차례를 보인다.
 
 (캡처: 「깃허브로 로그인」을 누른 뒤 깃허브 인증 화면)
 
-그림11. 「깃허브로 로그인」을 누른 뒤 깃허브 인증 화면
+그림10. 「깃허브로 로그인」을 누른 뒤 깃허브 인증 화면
 
 (캡처: 깃허브 계정으로 처음 로그인한 뒤 역할 선택 화면 `/onboarding`, 화면 아래 `build-sha` 함께)
 
-그림12. 깃허브 계정으로 처음 로그인한 뒤 역할 선택 화면 `/onboarding`(`build-sha` 함께)
+그림11. 깃허브 계정으로 처음 로그인한 뒤 역할 선택 화면 `/onboarding`(`build-sha` 함께)
 
 (캡처: 깃허브 계정으로 로그인한 상태에서 앱을 쓰는 화면. 머리글에 표시 이름과 역할, `logout` 단추, 화면 아래 `build-sha` 함께)
 
-그림13. 깃허브 계정으로 로그인한 상태에서 앱을 쓰는 화면(머리글의 표시 이름·역할·`logout`, `build-sha` 함께)
+그림12. 깃허브 계정으로 로그인한 상태에서 앱을 쓰는 화면(머리글의 표시 이름·역할·`logout`, `build-sha` 함께)
 
 이 장을 정리하면, 깃허브 로그인은 깃허브 OAuth App과 Supabase 공급자 설정으로 이어진다. 그리고 처음 로그인한 계정은 역할이 없으므로 역할 선택 화면으로 간다.
 
@@ -699,9 +645,9 @@ Supabase에 GitHub 공급자가 켜져 있는지는 2026-12-08에 publishable �
 
 ### 8.1 화면 목록
 
-표8은 앱의 화면과 그 주소다.
+표9은 앱의 화면과 그 주소다.
 
-표8. 화면과 주소
+표9. 화면과 주소
 
 | 화면 | 주소 | 누가 | 하는 일 |
 |---|---|---|---|
@@ -712,23 +658,23 @@ Supabase에 GitHub 공급자가 켜져 있는지는 2026-12-08에 publishable �
 | 대회 화면 | `/contests/[id]` | 모두(보이는 영역은 사람마다 다름) | 시작·종료 시각과 상태, 출제자 영역, 응시 영역, 순위표 |
 | 응시 화면 | `/contests/[id]/attempt` | 응시를 시작한 응시자 | 그 응시의 문항 전체, 선택지, 제출 |
 
-표8의 여섯 화면 가운데 네 화면을 그림14부터 그림17까지에 싣는다.
+표9의 여섯 화면 가운데 네 화면을 그림13부터 그림16까지에 싣는다.
 
 (캡처: 첫 화면, 화면 아래 `build-sha` 함께)
 
-그림14. 첫 화면(`build-sha` 함께)
+그림13. 첫 화면(`build-sha` 함께)
 
 (캡처: 출제자로 로그인한 대회 화면의 출제자 영역)
 
-그림15. 출제자로 로그인한 대회 화면의 출제자 영역
+그림14. 출제자로 로그인한 대회 화면의 출제자 영역
 
 (캡처: 응시 화면)
 
-그림16. 응시 화면
+그림15. 응시 화면
 
 (캡처: 제출한 뒤 대회 화면의 내 답안과 순위표)
 
-그림17. 제출한 뒤 대회 화면의 내 답안과 순위표
+그림16. 제출한 뒤 대회 화면의 내 답안과 순위표
 
 ### 8.2 사용 순서
 
@@ -781,7 +727,6 @@ Supabase에 GitHub 공급자가 켜져 있는지는 2026-12-08에 publishable �
 - 아직 확인하지 않은 것(문제가 있다는 뜻은 아니다)
   - 로그인한 출제자 세션으로 보내는 허점 점검(`report/evidence-05-security.md` 3·4번: 남의 대회 문항 고치기·시작 지난 대회 문항 고치기). 응시자 세션 점검(2·5·6번)은 2026-12-10에 마쳤고 모두 막혔다. 3·4번은 출제자 계정 세션이 있어야 보낼 수 있는데 아직 보내지 않았다.
   - 증거 02의 고친 뒤 배포 앱 화면 캡처(5.1 다.)
-  - 그림7이 GitHub에서 그림으로 그려지는지(6.1)
 - (작성자가 채움: 마감까지 새로 생긴 문제와 그 원인. 원인을 확인하지 못했으면 확인하지 못했다고 적음)
 
 요약하면, 마감 시점에 알고 있는 앱의 문제는 없다. 남은 것은 출제자 세션 점검과 몇 가지 캡처처럼 아직 확인하지 않은 항목이다.
