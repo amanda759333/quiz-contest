@@ -28,7 +28,7 @@
 | 구현 계획 | `docs/PLAN.md` |
 | 시험 계획 | `docs/TEST-PLAN.md` |
 | 커스텀 명령어 | `.claude/commands/` (`before-fix.md`, `notice-check.md`) |
-| 증거 | `report/` (`evidence-01-rls.md`, `evidence-02-create-profile.md`, `evidence-05-security.md`) |
+| 증거 | `report/` (`evidence-01-rls.md`, `evidence-02-create-profile.md`, `evidence-05-security.md`), `report/evidence/` |
 
 ## 접근 제한 방식
 
@@ -73,7 +73,8 @@
 
 - `report/evidence-01-rls.md`: publishable 키만으로 보낸 `qz_questions` 읽기와 `qz_contests` 쓰기가 `401` `42501`로 막힘.
 - `report/evidence-05-security.md` 1번: 로그인하지 않은 사람이 공개 전 정답을 읽는 요청 5개가 모두 `401` `42501`로 막힘.
-- 같은 파일 2~6번(로그인한 계정으로 보내는 요청)은 아직 보내지 않았다.
+- 같은 파일 2·5·6번(로그인한 응시자 세션으로 보내는 요청)은 2026-12-10에 보냈다. 다른 응시자의 답안 읽기는 본인 행만 돌아왔고(각 `0행`), 점수·역할·제출 시각 바꾸기는 모두 `403` `42501`로 막힘.
+- 같은 파일 3·4번(출제자 세션이 있어야 보낼 수 있는 요청)은 보내지 않았다.
 
 ## DB 구조(2.7.3항 목록과 다른 곳)
 
@@ -184,7 +185,7 @@
 
 ## 마감까지 해결하지 못한 문제
 
-- 2026-12-08 현재 알고 있는 문제: 없음.
+- 2026-12-14 현재 알고 있는 문제: 없음.
 - 아직 실제 요청으로 확인하지 않은 것(문제가 있다는 뜻은 아니다)
-  - 로그인한 계정으로 보내는 허점 점검(`report/evidence-05-security.md` 2~6번)
+  - 출제자 세션이 있어야 보낼 수 있는 허점 점검(`report/evidence-05-security.md` 3·4번)
 - 나중에 문제가 생기면 그때 여기에 더한다.

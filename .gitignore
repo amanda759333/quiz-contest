@@ -46,3 +46,6 @@ next-env.d.ts
 
 # Playwright MCP 기록(증거로 쓸 것은 report/로 옮겨 커밋)
 /.playwright-mcp/
+
+# 클로드 데스크톱 앱이 내려받은 파일을 두는 임시 폴더(저장소에 넣지 않는다)
+/Claude outputs/
